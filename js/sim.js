@@ -1,9 +1,11 @@
 /* HOLLOWDEEP — authoritative game simulation (runs on the host only) */
 'use strict';
 (function () {
-  const BOSS_EXTRA = { wraithQueen: 0.9, stormSpirit: 1.4, crystalGiant: 1.15, lichKing: 1.25, abyssDragon: 1.45 };
+  const BOSS_EXTRA = { wraithQueen: 0.9, stormSpirit: 2.1, crystalGiant: 1.15, lichKing: 1.5, abyssDragon: 1.45 };
   // extra per-boss nudges for the harder modes only (easy stays exactly as v1.2.0)
-  const HARD_NUDGE = { warlord: 0.8, sporeLord: 1.2, boneLord: 0.9, wraithQueen: 0.62, shadowAssassin: 0.7, chronomancer: 0.85, batQueen: 1.15, frostWitch: 1.1 };
+  const HARD_NUDGE = { warlord: 0.8, sporeLord: 1.2, boneLord: 0.9, wraithQueen: 0.62, shadowAssassin: 0.7, chronomancer: 0.85, batQueen: 1.15, frostWitch: 1.1, clockKnight: 0.8, bloodKnight: 0.6 };
+  // a few bosses whose patterns dodge easily hit a bit harder instead
+  const BOSS_DMG = { stormSpirit: 1.45, bloodKnight: 0.88 };
   const T = HD.T;
   HD.PICK_KEYS = ['gem', 'gem2', 'gem3', 'coin', 'potion', 'chest', 'relic', 'chestOpen', 'fount', 'item', 'shop'];
   HD.BAG_MAX = 8;
@@ -96,7 +98,7 @@
       this.players = []; this.enemies = []; this.projs = []; this.picks = []; this.zones = []; this.spawnQ = [];
       this.events = []; this.nid = 1; this.time = 0;
       this.floor = 1; this.loop = 0; this.xp = 0; this.level = 1; this.gold = 0; this.kills = 0;
-      this.over = false; this.won = false; this.hitstop = 0; this.metaDirty = true;
+      this.over = false; this.won = false; this.hitstop = 0; this.metaDirty = true; this.cine = null;
       this.boss = null; this.stairsOpen = false; this.descendT = 0; this.gather = 0; this.map = null;
       this.runTime = 0; this.floorAnnounce = 0;
       this.beams = []; this.hazards = []; this.sched = []; this.shop = null; this.zoneMul = 1;
@@ -169,6 +171,7 @@
       if (HD.BOSS_RUSH) { for (const p of this.players) { p.pending = 1; this.makeOffers(p); } this.metaDirty = true; }
     }
     startFloor(floor, loop) {
+      this.cine = null;
       this.floor = floor; this.loop = loop;
       this.map = HD.genFloor(this.seed, floor, loop);
       this.enemies = []; this.projs = []; this.picks = []; this.zones = []; this.spawnQ = [];
@@ -226,14 +229,14 @@
       e.dn = 1; e.rest = 1; e.p2m = 1.3;
       if (d.boss && HD.BOSS_RUSH) this.tierBoss(e);
       this.enemies.push(e);
-      if (d.boss) { this.boss = e; this.ev('bs', e.ti); this.ev('sh', 6, -1); }
+      if (d.boss) { this.boss = e; this.ev('bs', e.ti); this.ev('sh', 6, -1); if (d.final) { e.final = true; if (HD.BOSS_RUSH && this.startCine) this.startCine('intro', e); } }
       return e;
     }
     /* difficulty curve: boss 1 is slow, sparse and restful; boss 20 is fast, dense and relentless */
     tier() { return HD.clamp(((this.floor - 1) % HD.BOSS_COUNT) / (HD.BOSS_COUNT - 1), 0, 1); }
     tierBoss(e) {
       const lv = this.tier(), L = this.loop;
-      e.lv = lv;
+      e.lv = lv; if (BOSS_DMG[e.type]) e.dmg *= BOSS_DMG[e.type];
       const q = lv * lv, ex = (BOSS_EXTRA[e.type] || 1) * (this.diffKey !== 'easy' ? HARD_NUDGE[e.type] || 1 : 1);      // late bosses ramp harder; a few get a personal nudge
       const D = this.D, P = this.party();                    // difficulty, then the number of players, on top of the curve
       e.sm = (0.78 + 0.22 * lv + 0.12 * q) * (1 + 0.12 * L) * this.dm('sm') * P.sm;                                  // bullet and move speed
@@ -301,7 +304,7 @@
 
     /* ----- damage ----- */
     hurtEnemy(e, dmg, src, opts) {
-      if (e.hp <= 0) return;
+      if (e.hp <= 0 || this.cine) return;
       opts = opts || {};
       let crit = false;
       if (src && src.st && opts.canCrit !== false && this.R.chance(src.st.crit)) { dmg *= src.st.critMul; crit = true; }
@@ -360,17 +363,22 @@
         if (HD.BOSS_RUSH) this.bossLoot(e);
         this.ev('sh', 10, -1);
         if (HD.BOSS_RUSH) {
-          for (const p of this.players) { p.pending += 2; if (!p.offers.length) this.makeOffers(p); }
+          if (!d.final) this.giveBossCards();   // the final boss hands its cards out after its death cutscene
           if (this.D.potion) this.addPick('potion', e.x - 22, e.y + 16, { heal: this.D.potion });
-          this.ev('tx', e.x | 0, (e.y - 34) | 0, '강화 카드 +2', '#ffe066');
-          this.metaDirty = true;
+          if (!d.final) this.ev('tx', e.x | 0, (e.y - 34) | 0, '강화 카드 +' + HD.CARDS_PER_BOSS, '#ffe066');
         }
-        if (e.type === 'abyssEye') { this.won = true; this.ev('win'); }
+        if (d.final) this.startCine('death', e);
+        else if (e.type === 'abyssEye') { this.won = true; this.ev('win'); }
       }
+    }
+    giveBossCards() {
+      for (const p of this.players) { p.pending += HD.CARDS_PER_BOSS; if (!p.offers.length) this.makeOffers(p); }
+      this.metaDirty = true;
     }
     hurtPlayer(p, dmg, fromX, fromY) {
       if (p.downed || p.inv > 0 || p.dashT > 0 || p.chargeT > 0 || p.postInv > 0 || this.over) return;
       dmg = Math.max(1, Math.round(dmg * (1 - p.st.armor)));
+      if (this.boss && this.boss.final && this.D.fcap) dmg = Math.min(dmg, Math.ceil(p.st.maxHp * this.D.fcap));   // the final boss never one-shots anyone
       p.hp -= dmg; p.inv = HD.BOSS_RUSH ? this.D.inv : 0.75;
       const big = dmg >= p.st.maxHp * 0.2;   // a big hit freezes the game for a blink and shakes harder
       const a = Math.atan2(p.y - fromY, p.x - fromX);
@@ -475,6 +483,7 @@
     step(dt) {
       if (!this.map) return;
       if (this.hitstop > 0) { this.hitstop -= dt; return; }
+      if (this.cine) { this.time += dt; this.stepCine(dt); return; }   // final boss cutscenes (js/finalboss.js)
       this.time += dt; if (!this.over && !this.won) this.runTime += dt;
       const map = this.map;
 
@@ -646,7 +655,8 @@
           if (r.type === 'boss') {
             r.waves = 0; r.bossT = HD.BOSS_RUSH ? 2.2 : 1.4; r.waitT = 0;
             const bt = HD.BOSS_RUSH ? HD.bossFor(this.floor) : this.floor % 6 === 0 ? 'abyssEye' : 'boneLord', bd = HD.ENEMIES[bt];
-            if (HD.BOSS_RUSH) this.ev('bn', bd.name, (this.loop ? '심연 ' + (this.loop + 1) + '회차 · ' : '') + '보스 ' + (((this.floor - 1) % HD.BOSS_COUNT) + 1) + '/' + HD.BOSS_COUNT + ' · ' + bd.title);
+            if (HD.BOSS_RUSH && bd.final) this.ev('sh', 3, -1);
+            else if (HD.BOSS_RUSH) this.ev('bn', bd.name, (this.loop ? '심연 ' + (this.loop + 1) + '회차 · ' : '') + '보스 ' + (((this.floor - 1) % HD.BOSS_COUNT) + 1) + '/' + HD.BOSS_COUNT + ' · ' + bd.title);
             else this.ev('bn', bd.name, '보스 등장!');
           }
           else { r.waves = 1 + (this.floor >= 2 ? 1 : 0) + (this.R.chance(0.3 + this.floor * 0.06) ? 1 : 0); r.waveT = 0.3; }
@@ -1211,7 +1221,7 @@
           this.recompute(p);
         }
         p.hp = p.st.maxHp;
-        p.pending = 1 + 2 * (n - 1); this.makeOffers(p);
+        p.pending = 1 + (HD.CARDS_PER_BOSS + 1) * (n - 1); this.makeOffers(p);
       }
       this.metaDirty = true;
     }
@@ -1263,8 +1273,8 @@
       const rl = this.map ? this.map.rooms.filter(r => r.state === 1).map(r => r.i) : [];
       return {
         t: 's', tm: Math.round(this.time * 1000), P, E, K, H, rl,
-        g: [this.xp, this.level, this.gold, this.kills, this.stairsOpen ? 1 : 0, this.gather, this.over ? 1 : 0, this.won ? 1 : 0, Math.round(this.runTime)],
-        B: this.boss ? [Math.max(0, Math.round(this.boss.hp)), Math.round(this.boss.maxHp), this.boss.ti, this.boss.enrageAt ? Math.max(0, Math.ceil(this.boss.enrageAt - this.boss.fightT)) : -1, this.boss.rage || 0] : null,
+        g: [this.xp, this.level, this.gold, this.kills, this.stairsOpen ? 1 : 0, this.gather, this.over ? 1 : 0, this.won ? 1 : 0, Math.round(this.runTime), this.cine ? this.cine.k : 0, this.cine ? Math.round(this.cine.t * 10) : 0, this.cine ? Math.round(this.cine.x) : 0, this.cine ? Math.round(this.cine.y) : 0, this.cine ? this.cine.ready : 0],
+        B: this.boss ? [Math.max(0, Math.round(this.boss.hp)), Math.round(this.boss.maxHp), this.boss.ti, this.boss.enrageAt ? Math.max(0, Math.ceil(this.boss.enrageAt - this.boss.fightT)) : -1, this.boss.rage || 0, this.boss.phase || 1] : null,
       };
     }
     meta() {

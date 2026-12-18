@@ -250,6 +250,45 @@
       R(x, '#c9a227', 11, 3, 13, 2); for (let i = 0; i < 5; i++) R(x, '#c9a227', 11 + i * 3, i % 2 ? 0 : 1, 1, 3); R(x, '#2ee6c5', 17, 3, 1, 1);
       return outline(c, '#04110f');
     },
+    /* 10 — the final boss, Nox the Void King: a faceless king in black plate, a torn cape full of stars,
+       a broken horned crown and a sword made of nothing */
+    voidKing() {
+      const [c, x] = mk(48, 56);
+      // torn cape flaring out behind, with a few stars caught in it
+      for (let y = 14; y < 55; y++) {
+        const w = 9 + Math.floor((y - 14) * 0.42), tear = y > 46 ? ((y * 5) % 4) : 0;
+        R(x, y % 5 === 0 ? '#120a1f' : '#1b1030', 24 - w + tear, y, w * 2 - tear * 2, 1);
+      }
+      for (let i = 0; i < 7; i++) R(x, '#0b0614', 8 + i * 5, 48 + (i % 3), 2, 7 - (i % 3));
+      [[13, 30], [33, 26], [17, 44], [31, 41], [24, 50], [10, 40], [38, 47]].forEach(p => R(x, '#e9d5ff', p[0], p[1], 1, 1));
+      R(x, '#7b2cbf', 12, 40, 1, 1); R(x, '#7b2cbf', 35, 35, 1, 1);
+      // legs in dark greaves
+      R(x, '#120d1a', 17, 40, 5, 13); R(x, '#120d1a', 26, 40, 5, 13); R(x, '#2a2238', 18, 40, 3, 11); R(x, '#2a2238', 27, 40, 3, 11);
+      R(x, '#6b3fa0', 18, 46, 3, 1); R(x, '#6b3fa0', 27, 46, 3, 1); R(x, K, 16, 52, 7, 2); R(x, K, 25, 52, 7, 2);
+      // plate armour torso with a glowing void core
+      ell(x, 24, 31, 11, 11, '#120d1a'); ell(x, 24, 30, 10, 10, '#262036'); ell(x, 21, 26, 5, 3, '#3b3150');
+      R(x, '#6b3fa0', 15, 37, 18, 2); R(x, '#4b2a73', 23, 22, 2, 14);
+      disc(x, 24, 31, 3.2, '#3c096c'); disc(x, 24, 31, 2.2, '#9d4edd'); disc(x, 24, 31, 1.1, '#f3e8ff');
+      // heavy pauldrons with violet trim
+      ell(x, 11, 24, 6, 5, '#120d1a'); ell(x, 37, 24, 6, 5, '#120d1a'); ell(x, 11, 23, 5, 4, '#2f2742'); ell(x, 37, 23, 5, 4, '#2f2742');
+      R(x, '#9d4edd', 6, 26, 10, 1); R(x, '#9d4edd', 32, 26, 10, 1);
+      // left arm holds a small void orb, right arm grips the sword
+      R(x, '#1d1629', 7, 27, 4, 10); R(x, '#1d1629', 37, 27, 4, 9);
+      disc(x, 8, 39, 3, '#3c096c'); disc(x, 8, 39, 2, '#c77dff'); R(x, '#ffffff', 7, 38, 1, 1);
+      // the sword: a long blade of black glass with a violet edge, held point-down
+      R(x, '#0a0612', 41, 2, 4, 36); R(x, '#5a189a', 41, 3, 1, 34); R(x, '#c77dff', 44, 3, 1, 34); R(x, '#e0aaff', 42, 6, 1, 4); R(x, '#e0aaff', 43, 18, 1, 3);
+      R(x, '#2f2742', 38, 37, 10, 2); R(x, '#9d4edd', 38, 37, 1, 2); R(x, '#9d4edd', 47, 37, 1, 2); R(x, '#1d1629', 42, 39, 2, 5); disc(x, 43, 45, 1.4, '#c77dff');
+      // faceless helm: two eyes and a thin glow
+      ell(x, 24, 15, 7, 7, '#0e0a15'); ell(x, 24, 14, 6, 6, '#221c30'); R(x, K, 19, 14, 11, 4);
+      R(x, '#e0aaff', 20, 15, 3, 1); R(x, '#e0aaff', 26, 15, 3, 1); R(x, '#ffffff', 21, 15, 1, 1); R(x, '#ffffff', 27, 15, 1, 1);
+      R(x, '#6b3fa0', 23, 18, 2, 3);
+      // broken crown with long curved horns and a floating shard
+      R(x, '#3c2a54', 17, 7, 15, 2); for (let i = 0; i < 4; i++) R(x, '#6b3fa0', 18 + i * 4, i % 2 ? 4 : 5, 2, 3);
+      L(x, '#1d1629', 17, 8, 11, 3, 2); L(x, '#1d1629', 11, 3, 9, -1, 2); L(x, '#1d1629', 31, 8, 37, 3, 2); L(x, '#1d1629', 37, 3, 39, -1, 2);
+      R(x, '#9d4edd', 12, 4, 1, 1); R(x, '#9d4edd', 36, 4, 1, 1);
+      disc(x, 24, 1.6, 1.4, '#e0aaff');
+      return outline(c, '#05020a');
+    },
     /* 18 — abyss dragon: horned head, spread wings, ember-lit chest */
     abyssDragon() {
       const [c, x] = mk(56, 42);

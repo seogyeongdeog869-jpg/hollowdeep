@@ -79,6 +79,12 @@
     bigHit() { noise(0.3, 0.35, 300, 0.7, 0, 'lowpass'); tone(110, 0.3, 'square', 0.12, 45); tone(70, 0.4, 'sine', 0.25, 30); },
     rage() { noise(1.2, 0.32, 260, 0.9, 0, 'lowpass'); tone(82, 1.2, 'sawtooth', 0.16, 41); tone(123, 1.0, 'sawtooth', 0.08, 62, 0.1); [330, 311, 294].forEach((f, i) => tone(f, 0.25, 'square', 0.05, 0, 0.2 + i * 0.18)); },
     echo() { if (!limit('echo', 200)) return; tone(520, 0.12, 'triangle', 0.05, 260); },
+    // final boss
+    voidRumble() { noise(2.2, 0.28, 90, 0.7, 0, 'lowpass'); tone(41, 2.2, 'sine', 0.3, 33); },
+    voidRise() { noise(1.8, 0.2, 600, 0.5, 0, 'bandpass'); tone(55, 1.8, 'sawtooth', 0.1, 110); tone(220, 1.6, 'sine', 0.05, 880, 0.2); },
+    voidName() { noise(0.9, 0.35, 180, 0.7, 0, 'lowpass'); tone(49, 1.2, 'sawtooth', 0.2, 37); tone(98, 1.0, 'square', 0.08, 73); [587, 554, 466].forEach((f, i) => tone(f, 0.5, 'triangle', 0.06, 0, 0.1 + i * 0.16)); },
+    voidPhase() { noise(0.8, 0.3, 240, 0.8, 0, 'lowpass'); tone(62, 0.9, 'sawtooth', 0.16, 31); tone(1244, 0.5, 'sine', 0.05, 311, 0.05); },
+    voidShatter() { noise(2.5, 0.3, 3000, 0.4, 0, 'highpass'); noise(1.5, 0.3, 200, 0.6, 0, 'lowpass'); [1046, 1318, 1568, 2093].forEach((f, i) => tone(f, 0.9, 'sine', 0.05, 0, 0.3 + i * 0.25)); tone(55, 2.0, 'sine', 0.25, 27); },
     buy() { [1568, 2093, 2637].forEach((f, i) => tone(f, 0.08, 'square', 0.04, 0, i * 0.05)); },
   };
 
@@ -90,8 +96,14 @@
     const base = 110;
     musTimer = setInterval(() => {
       if (!ac || !st.music) return;
-      const tense = musMode !== 'calm', hot = musMode === 'boss2' || musMode === 'rage', rage = musMode === 'rage';
       const beat = step % 16;
+      if (musMode === 'cine') { // cutscene: only a low drone and a slow heartbeat drum
+        if (beat === 0) for (const m of [0.5, 0.75]) { const o = ac.createOscillator(), g = ac.createGain(), fl = ac.createBiquadFilter(); o.type = 'sawtooth'; o.frequency.value = 98 * m; fl.type = 'lowpass'; fl.frequency.value = 340; const t = ac.currentTime; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.07, t + 0.8); g.gain.exponentialRampToValueAtTime(0.0001, t + 4.2); o.connect(fl); fl.connect(g); g.connect(musBus); o.start(t); o.stop(t + 4.3); }
+        if (beat % 8 === 0) { const t = ac.currentTime; const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(30, t + 0.35); g.gain.setValueAtTime(0.3, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.4); o.connect(g); g.connect(musBus); o.start(t); o.stop(t + 0.42); }
+        step++; return;
+      }
+      if (musMode === 'final' || musMode === 'final3') { finalMusic(beat, musMode === 'final3'); step++; return; }
+      const tense = musMode !== 'calm', hot = musMode === 'boss2' || musMode === 'rage', rage = musMode === 'rage';
       if (beat === 0) { // drone chord
         const root = [0, -4, -2, -5][Math.floor(step / 16) % 4];
         const f = base * Math.pow(2, root / 12);
@@ -111,6 +123,25 @@
       if (tense && beat % (rage ? 1 : hot ? 2 : 4) === 0) { const t = ac.currentTime; const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.15); g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2); o.connect(g); g.connect(musBus); o.start(t); o.stop(t + 0.22); }
       step++;
     }, 250);
+  }
+
+  /* the final boss's own theme: a darker scale, a marching bass and a kick that never lets up; phase 3 goes up a step and doubles the drums */
+  const FSCALE = [0, 1, 4, 5, 7, 8, 11];
+  function finalMusic(beat, p3) {
+    const base = 98 * (p3 ? Math.pow(2, 1 / 12) : 1), bar = Math.floor(step / 16) % 4, root = [0, -1, -4, -5][bar];
+    if (beat === 0) for (const m of [0.5, 0.75, 1]) {
+      const o = ac.createOscillator(), g = ac.createGain(), fl = ac.createBiquadFilter();
+      o.type = 'sawtooth'; o.frequency.value = base * Math.pow(2, root / 12) * m; fl.type = 'lowpass'; fl.frequency.value = p3 ? 2000 : 1400;
+      const t = ac.currentTime; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.065, t + 0.3); g.gain.exponentialRampToValueAtTime(0.0001, t + 4.1);
+      o.connect(fl); fl.connect(g); g.connect(musBus); o.start(t); o.stop(t + 4.2);
+    }
+    if (beat % 2 === 0) tone(base * 0.5 * Math.pow(2, (root + (beat % 8 === 6 ? 7 : 0)) / 12), 0.2, 'square', 0.07, 0, 0, musBus);   // marching bass
+    const deg = FSCALE[(step * 5 + bar) % FSCALE.length] + (beat % 4 === 0 ? 12 : 0);
+    tone(base * 2 * Math.pow(2, (deg + root) / 12), 0.14, p3 ? 'sawtooth' : 'square', 0.045, 0, 0, musBus);
+    if (beat % 4 === 2) tone(base * 4 * Math.pow(2, (FSCALE[(bar + 2) % 7] + root) / 12), 0.3, 'triangle', 0.035, 0, 0, musBus);
+    if (beat % (p3 ? 1 : 2) === 0) { const t = ac.currentTime; const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.14); g.gain.setValueAtTime(0.3, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18); o.connect(g); g.connect(musBus); o.start(t); o.stop(t + 0.2); }
+    if (beat % 4 === 2) noise(0.12, 0.12, 1800, 0.8, 0, 'bandpass', musBus);   // snare
+    noise(0.03, p3 ? 0.08 : 0.05, 8000, 1, 0, 'highpass', musBus);
   }
 
   HD.Audio = {

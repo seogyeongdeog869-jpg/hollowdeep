@@ -20,6 +20,8 @@
     }
     get xp() { return this.g[0]; } get level() { return this.g[1]; } get gold() { return this.g[2]; } get kills() { return this.g[3]; }
     get stairsOpen() { return !!this.g[4]; } get gather() { return this.g[5]; } get over() { return !!this.g[6]; } get won() { return !!this.g[7]; } get runTime() { return this.g[8]; }
+    /* final-boss cutscene: null, or { k: kind, t: seconds in, x, y } */
+    get cine() { return this.g[9] ? { k: this.g[9], t: this.g[10] / 10, x: this.g[11], y: this.g[12], ready: this.g[13] || 0 } : null; }
 
     applyMeta(m) {
       this.order = m.pl.map(p => p.id);
@@ -98,6 +100,7 @@
         else if (e[0] === 'x') { const p = this.projs.get(e[1]); if (p) { if (e[2]) this.fx.push(['spark', p.x, p.y, p.k]); this.projs.delete(e[1]); } }
         else {
           if (e[0] === 'bw') this.beams.push({ x1: e[1], y1: e[2], x2: e[3], y2: e[4], w: e[5], t: e[6] / 100, max: e[6] / 100, fire: 0 });
+          else if (e[0] === 'cl') this.beams = [];
           else if (e[0] === 'bf') this.beams.push({ x1: e[1], y1: e[2], x2: e[3], y2: e[4], w: e[5], t: 0.22, max: 0.22, fire: 1 });
           this.fx.push(e);
         }

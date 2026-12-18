@@ -253,3 +253,8 @@ em.eqv, .dCmp em.eqv { color: var(--muted); font-style: normal; }
 .bossBar.rage .bar.boss i { background: linear-gradient(90deg, #ff2b2b, #ff8a3d); box-shadow: 0 0 10px #ff3b3b; }
 @keyframes ragePulse { from { opacity: .65; transform: scale(1); } to { opacity: 1; transform: scale(1.08); } }
 @media (max-width: 560px) { .chip.diff { min-width: 52px; padding: 5px 9px; } #bossRage { font-size: 11px; } }
+/* v1.4.0 final boss */
+.bossBar.final .bar.boss { height: 16px; border-color: #c77dff; box-shadow: 0 0 12px #7b2cbf88; }
+.bossBar.final .bar.boss i { background: linear-gradient(90deg, #3c096c, #9d4edd, #e0aaff); }
+.bossBar.final { color: #e9d5ff; letter-spacing: .5px; }
+.bossBar.final.rage .bar.boss i { background: linear-gradient(90deg, #7b2cbf, #ff2b6b); box-shadow: 0 0 12px #ff3b8b; }

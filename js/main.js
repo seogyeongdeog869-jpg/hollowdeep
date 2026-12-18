@@ -63,6 +63,7 @@
   /* ---------------- devices ---------------- */
   const touchDevice = I.isTouch() && window.matchMedia && matchMedia('(pointer: coarse)').matches;
   const touch = new I.Touch($('#touch'));
+  R.touchHint = touchDevice;
   touch.show(false);
   class Combo { // first local player: keyboard+mouse plus the first free gamepad
     constructor() { this.kind = 'combo'; this.label = touchDevice ? '터치' : '키보드+마우스 / 패드'; this.kbm = new I.KBM(); this.pad = null; this.lastA = 0; }
@@ -421,8 +422,10 @@
     const mates = [...w.players.values()].filter(p => ids.indexOf(p.id) < 0);
     $('#hMates').innerHTML = mates.map(p => { const pm = w.meta.get(p.id); if (!pm) return ''; const pc = HD.PCOLORS[pm.color % 4]; const f = p.downed ? 0 : HD.clamp(p.hp / pm.st.maxHp, 0, 1); return `<div class="mate"><b style="color:${pc.c}">${esc(pm.name)}</b><div class="bar"><i style="width:${f * 100}%"></i></div>${p.downed ? '<small>쓰러짐 · 옆에 서서 살려 주세요</small>' : ''}</div>`; }).join('');
     // boss
-    if (w.boss) {
-      show('#bossBar', true); $('#bossName').textContent = HD.ENEMIES[HD.ENEMY_KEYS[w.boss[2]]].name; $('#bossHp').style.width = HD.clamp(w.boss[0] / w.boss[1], 0, 1) * 100 + '%';
+    const cine = w.cine;
+    if (w.boss && !cine) {
+      const bdef = HD.ENEMIES[HD.ENEMY_KEYS[w.boss[2]]];
+      show('#bossBar', true); $('#bossName').textContent = bdef.name + (bdef.final ? ' · ' + HD.PHASE_NAME[w.boss[5] || 1] : ''); $('#bossBar').classList.toggle('final', !!bdef.final); $('#bossHp').style.width = HD.clamp(w.boss[0] / w.boss[1], 0, 1) * 100 + '%';
       const left = w.boss[3], rage = w.boss[4] || 0, br = $('#bossRage');
       br.textContent = rage ? `분노 ${rage}단계` : left >= 0 ? `분노까지 ${fmtTime(left)}` : '';
       br.classList.toggle('hot', !!rage || (left >= 0 && left <= 15)); $('#bossBar').classList.toggle('rage', !!rage);
@@ -435,12 +438,25 @@
     // hints
     let hint = '';
     if (w.stairsOpen) { const alive = [...w.players.values()].filter(p => !p.downed).length; hint = w.players.size > 1 ? `계단이 열렸어요! 모두 계단 위에 모이면 내려가요 (${w.gather}/${alive})` : '계단이 열렸어요! 계단 위에 서면 내려가요'; }
-    else if (w.rlKey) hint = HD.BOSS_RUSH ? (w.boss ? '' : '보스가 깨어나고 있어요…') : '문이 잠겼어요! 적을 모두 쓰러뜨리세요';
+    else if (w.rlKey) hint = HD.BOSS_RUSH ? (w.boss || cine ? '' : '보스가 깨어나고 있어요…') : '문이 잠겼어요! 적을 모두 쓰러뜨리세요';
+    if (cine) hint = '';
     const me = w.players.get(ids[0]); if (me && me.downed) hint = w.players.size > 1 ? '쓰러졌어요… 동료가 옆에 서 있으면 살아나요' : hint;
     $('#hHint').textContent = hint; $('#hHint').classList.toggle('hidden', !hint);
     $('#btnInvite').classList.toggle('hidden', !(S.role === 'host' && S.netOk));
     $('#pausedTag').classList.add('hidden'); // pause reason is shown inside the card panel
-    A.setMode(w.boss ? (w.boss[4] ? 'rage' : w.boss[0] < w.boss[1] * 0.5 ? 'boss2' : 'boss') : w.rlKey ? 'fight' : 'calm');
+    const fin = w.boss && HD.ENEMIES[HD.ENEMY_KEYS[w.boss[2]]].final;
+    A.setMode(cine ? 'cine' : fin ? ((w.boss[5] || 1) >= 3 || w.boss[4] ? 'final3' : 'final') : w.boss ? (w.boss[4] ? 'rage' : w.boss[0] < w.boss[1] * 0.5 ? 'boss2' : 'boss') : w.rlKey ? 'fight' : 'calm');
+    cineSounds(cine);
+  }
+  /* sounds that go with the final boss's cutscenes, timed by the renderer's smooth cutscene clock */
+  const cineHeard = {};
+  function cineSounds(c) {
+    if (!c) { S.cineK = 0; return; }
+    if (c.k !== S.cineK) { S.cineK = c.k; for (const k in cineHeard) delete cineHeard[k]; }
+    const t = R.cineK === c.k ? R.cineT : c.t, once = (k, at, snd) => { if (t >= at && !cineHeard[k]) { cineHeard[k] = 1; A.play(snd); } };
+    if (c.k === 1) { once('a', 0, 'voidRumble'); once('b', 1.0, 'voidRise'); once('c', 2.9, 'boom'); once('d', 7.5, 'voidName'); }
+    else if (c.k === 2 || c.k === 3) once('a', 0.1, 'voidPhase');
+    else if (c.k === 4) { once('a', 0, 'bossRoar'); once('b', 3.6, 'voidShatter'); }
   }
   function updateCards() {
     const w = world; const ids = R.focus;

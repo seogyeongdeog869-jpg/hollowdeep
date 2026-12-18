@@ -2,7 +2,7 @@
 'use strict';
 var HD = window.HD = window.HD || {};
 
-HD.VERSION = '1.3.0';
+HD.VERSION = '1.4.0';
 HD.BOSS_RUSH = true;  // every floor is a single boss arena, no regular monsters
 HD.T = 16;            // tile size in pixels
 HD.WALL_H = 12;       // how tall walls look in the 3/4 view
@@ -60,7 +60,7 @@ HD.CLASS_KEYS = ['knight', 'ranger', 'mage'];
 
 /* ---------- enemies ---------- */
 HD.ENEMY_KEYS = ['slime', 'slimeS', 'bat', 'skel', 'brute', 'cult', 'boneLord', 'abyssEye', 'slimeKing', 'warlord', 'wraithQueen', 'emberGolem',
-  'sporeLord', 'stoneTurtle', 'batQueen', 'spiderQueen', 'frostWitch', 'clockKnight', 'swampHydra', 'shadowAssassin', 'stormSpirit', 'bloodKnight', 'crystalGiant', 'lichKing', 'abyssDragon', 'chronomancer'];
+  'sporeLord', 'stoneTurtle', 'batQueen', 'spiderQueen', 'frostWitch', 'clockKnight', 'swampHydra', 'shadowAssassin', 'stormSpirit', 'bloodKnight', 'crystalGiant', 'lichKing', 'abyssDragon', 'chronomancer', 'voidKing'];
 HD.ENEMIES = {
   slime:  { name: '슬라임',     hp: 22, spd: 36, r: 6, dmg: 8,  xp: 2, ai: 'hop' },
   slimeS: { name: '꼬마 슬라임', hp: 8,  spd: 48, r: 4, dmg: 5,  xp: 1, ai: 'hop' },
@@ -88,6 +88,7 @@ HD.ENEMIES = {
   lichKing:       { name: '리치 왕',       title: '죽음을 다스리는 자',   hp: 1, spd: 32, r: 12, dmg: 1, xp: 40, ai: 'lichKing', boss: true },
   abyssDragon:    { name: '심연룡',        title: '검은 불꽃의 날개',     hp: 1, spd: 36, r: 16, dmg: 1, xp: 40, ai: 'abyssDragon', boss: true },
   chronomancer:   { name: '시간 술사',     title: '되감기는 시계',        hp: 1, spd: 34, r: 11, dmg: 1, xp: 40, ai: 'chronomancer', boss: true },
+  voidKing:       { name: '공허왕 녹스',   title: '할로우딥의 끝',        hp: 1, spd: 44, r: 14, dmg: 1, xp: 40, ai: 'voidKing', boss: true, final: true },
 };
 
 /* projectile kinds: [name, radius, light color or null] */
@@ -119,17 +120,20 @@ HD.PROJ = [
   ['water', 5, '#4dabf7'],    // 24 hydra water
   ['pbolt', 3, null],         // 25 crossbow bolt (player)
   ['tomem', 3, '#c9a7ff'],    // 26 tome missile (player)
+  ['void', 4, '#c77dff'],     // 27 void king orb (bright core so it reads on the dark floor)
+  ['vblade', 6, '#e9d5ff'],   // 28 void king sword wave
 ];
-/* boss rush order: floor 1..20 of every loop. early bosses are gentle, later ones get denser and faster */
-HD.BOSS_ORDER = ['slimeKing', 'sporeLord', 'warlord', 'stoneTurtle', 'batQueen', 'boneLord', 'spiderQueen', 'frostWitch', 'wraithQueen', 'clockKnight',
-  'emberGolem', 'swampHydra', 'shadowAssassin', 'stormSpirit', 'bloodKnight', 'crystalGiant', 'lichKing', 'abyssDragon', 'chronomancer', 'abyssEye'];
+/* boss rush order: ten bosses. early ones are gentle, then it climbs fast toward the final boss (공허왕 녹스).
+   the other ten older bosses stay in the code but sit out of the run. */
+HD.BOSS_ORDER = ['slimeKing', 'batQueen', 'warlord', 'spiderQueen', 'frostWitch', 'clockKnight', 'stormSpirit', 'bloodKnight', 'lichKing', 'voidKing'];
 HD.BOSS_COUNT = HD.BOSS_ORDER.length;
-/* health and damage follow one smooth curve over the 20 bosses */
+HD.FINAL_BOSS = 'voidKing';
+/* health and damage follow one smooth curve. j stretches the old 20-boss curve over 10 bosses, so each step is a bigger jump */
 HD.BOSS_ORDER.forEach((k, i) => {
-  const d = HD.ENEMIES[k];
-  d.hp = Math.round(Math.round(1250 * Math.pow(1.15, i) * (1 + 0.06 * i) / 10) * 10 * (k === 'abyssEye' ? 1.15 : 1));
-  d.dmg = Math.round((8 + 46 * Math.pow(i / 19, 1.3)) * 10) / 10;
-  d.xp = Math.round(30 + i * 4);
+  const d = HD.ENEMIES[k], j = i * 17 / 9;
+  d.hp = Math.round(Math.round(1250 * Math.pow(1.15, j) * (1 + 0.06 * j) / 10) * 10 * (k === 'voidKing' ? 1.45 : 1));
+  d.dmg = Math.round((8 + 46 * Math.pow(j / 19, 1.3)) * 10) / 10 * (k === 'voidKing' ? 1.3 : 1);
+  d.xp = Math.round(60 + i * 14);
   d.order = i;
 });
 /* difficulty: the host picks one in the lobby. easy is exactly v1.2.0.
@@ -138,10 +142,10 @@ HD.BOSS_ORDER.forEach((k, i) => {
    inv: invincibility after a hit, regen: regen and life steal, enrage: rage timer scale (0 = never),
    taper: how much the boss multipliers ease off toward boss 20 (late bosses are already hard on their own) */
 HD.DIFFS = {
-  easy:   { name: '쉬움',   col: '#8ce99a', desc: '예전(v1.2) 그대로. 처음 해 보는 사람용', hp: 1,    dmg: 1,    sm: 1,    dn: 1,    rest: 1,    warn: 1,    dnCap: 1.6, restMin: 0.5,  heal: 0.2,  potion: 0.35, shopHeal: 0.5,  shopMul: 1,   inv: 0.75, regen: 1,   revive: 0.4,  reviveT: 2.2, enrage: 0, taper: 0 },
-  normal: { name: '보통',   col: '#ffd43b', desc: '방심하면 첫 보스한테도 죽어요. 분노 타이머 있음', hp: 1.45, dmg: 1.85, sm: 1.14, dn: 1.4,  rest: 0.62, warn: 0.85, dnCap: 2.0, restMin: 0.42, heal: 0.1,  potion: 0.3,  shopHeal: 0.45, shopMul: 1.2, inv: 0.62, regen: 0.75, revive: 0.35, reviveT: 2.6, enrage: 0.9, taper: 0.7 },
-  hard:   { name: '어려움', col: '#ff922b', desc: '공짜 회복이 거의 없고 탄막이 빽빽해요', hp: 1.75, dmg: 2.2,  sm: 1.22, dn: 1.6,  rest: 0.52, warn: 0.74, dnCap: 2.3, restMin: 0.35, heal: 0.05, potion: 0,    shopHeal: 0.4,  shopMul: 1.5, inv: 0.55, regen: 0.55, revive: 0.3,  reviveT: 3.0, enrage: 0.8, taper: 0.5 },
-  hell:   { name: '지옥',   col: '#ff4d6d', desc: '회복 없음, 두세 대면 끝. 진짜 각오하고', hp: 2.2,  dmg: 3.1,  sm: 1.36, dn: 2.0,  rest: 0.4,  warn: 0.64, dnCap: 2.7, restMin: 0.28, heal: 0,    potion: 0,    shopHeal: 0.35, shopMul: 2,   inv: 0.5,  regen: 0.35, revive: 0.25, reviveT: 3.4, enrage: 0.6, taper: 0.3 },
+  easy:   { name: '쉬움',   col: '#8ce99a', desc: '예전(v1.2) 그대로. 처음 해 보는 사람용', hp: 1,    dmg: 1,    sm: 1,    dn: 1,    rest: 1,    warn: 1,    dnCap: 1.6, restMin: 0.5,  heal: 0.2,  potion: 0.35, shopHeal: 0.5,  shopMul: 1,   inv: 0.75, regen: 1,   revive: 0.4,  reviveT: 2.2, enrage: 0, taper: 0 , fcap: 0.3 },
+  normal: { name: '보통',   col: '#ffd43b', desc: '방심하면 첫 보스한테도 죽어요. 분노 타이머 있음', hp: 1.45, dmg: 1.85, sm: 1.14, dn: 1.4,  rest: 0.62, warn: 0.85, dnCap: 2.0, restMin: 0.42, heal: 0.1,  potion: 0.3,  shopHeal: 0.45, shopMul: 1.2, inv: 0.62, regen: 0.75, revive: 0.35, reviveT: 2.6, enrage: 0.9, taper: 0.7 , fcap: 0.34 },
+  hard:   { name: '어려움', col: '#ff922b', desc: '공짜 회복이 거의 없고 탄막이 빽빽해요', hp: 1.75, dmg: 2.2,  sm: 1.22, dn: 1.6,  rest: 0.52, warn: 0.74, dnCap: 2.3, restMin: 0.35, heal: 0.05, potion: 0,    shopHeal: 0.4,  shopMul: 1.5, inv: 0.55, regen: 0.55, revive: 0.3,  reviveT: 3.0, enrage: 0.8, taper: 0.5 , fcap: 0.4 },
+  hell:   { name: '지옥',   col: '#ff4d6d', desc: '회복 없음, 두세 대면 끝. 진짜 각오하고', hp: 2.2,  dmg: 3.1,  sm: 1.36, dn: 2.0,  rest: 0.4,  warn: 0.64, dnCap: 2.7, restMin: 0.28, heal: 0,    potion: 0,    shopHeal: 0.35, shopMul: 2,   inv: 0.5,  regen: 0.35, revive: 0.25, reviveT: 3.4, enrage: 0.6, taper: 0.3 , fcap: 0.45 },
 };
 HD.DIFF_KEYS = ['easy', 'normal', 'hard', 'hell'];
 /* co-op scaling, on top of the difficulty: more players = a tougher boss that spreads its attacks over everyone */
@@ -204,3 +208,4 @@ HD.BIOMES = [
 ];
 HD.biomeFor = floor => HD.BIOMES[Math.floor((floor - 1) / 3) % HD.BIOMES.length];
 HD.FLOORS_PER_RUN = HD.BOSS_COUNT;
+HD.CARDS_PER_BOSS = 3;   // 10 bosses instead of 20, so each one hands out more upgrade cards

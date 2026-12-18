@@ -5,9 +5,9 @@
   const FONT = '"Do Hyeon", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
   const ENEMY_BLOOD = { slime: '#6ee07a', slimeS: '#6ee07a', bat: '#7a4f9a', skel: '#ece4cf', brute: '#86b84f', cult: '#b07bff', boneLord: '#ece4cf', abyssEye: '#ff5a7a', slimeKing: '#6ee07a', warlord: '#86b84f', wraithQueen: '#b9a3ff', emberGolem: '#ff7a2f',
     sporeLord: '#d8f57a', stoneTurtle: '#a8a29e', batQueen: '#7a4f9a', spiderQueen: '#a6ff4d', frostWitch: '#a5f3ff', clockKnight: '#ffd166', swampHydra: '#9ef01a',
-    shadowAssassin: '#5c5f7a', stormSpirit: '#9be7ff', bloodKnight: '#ff3b5c', crystalGiant: '#e2b6ff', lichKing: '#7cf5c8', abyssDragon: '#ff9f1c', chronomancer: '#ffe9a8' };
-  const BOSS_GLOW = { stormSpirit: 80, abyssDragon: 70, crystalGiant: 60, frostWitch: 56, lichKing: 56, chronomancer: 56, sporeLord: 48 };
-  const BIG_SHADOW = { stoneTurtle: 38, batQueen: 34, spiderQueen: 40, swampHydra: 40, crystalGiant: 38, abyssDragon: 44, shadowAssassin: 22, frostWitch: 24, lichKing: 26, chronomancer: 26 };
+    shadowAssassin: '#5c5f7a', stormSpirit: '#9be7ff', bloodKnight: '#ff3b5c', crystalGiant: '#e2b6ff', lichKing: '#7cf5c8', abyssDragon: '#ff9f1c', chronomancer: '#ffe9a8', voidKing: '#c77dff' };
+  const BOSS_GLOW = { stormSpirit: 80, abyssDragon: 70, crystalGiant: 60, frostWitch: 56, lichKing: 56, chronomancer: 56, sporeLord: 48, voidKing: 72 };
+  const BIG_SHADOW = { stoneTurtle: 38, batQueen: 34, spiderQueen: 40, swampHydra: 40, crystalGiant: 38, abyssDragon: 44, shadowAssassin: 22, frostWitch: 24, lichKing: 26, chronomancer: 26, voidKing: 32 };
   const PICK_SPARK = ['#5ce1e6', '#8ce99a', '#ff8fd8', '#ffd43b', '#8ce99a', '#ffd43b', '#e2b6ff', '#ffd43b', '#8ce99a', '#ffe8a3', '#ffd43b'];
 
   function mk(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, w); c.height = Math.max(1, h); const x = c.getContext('2d'); x.imageSmoothingEnabled = false; return [c, x]; }
@@ -124,6 +124,7 @@
         case 'sn': if (e[1] === 'dash') this.burst(e[2], e[3], 'rgba(200,200,220,0.8)', 5, 30); else if (e[1] === 'charge') this.burst(e[2], e[3], '#ffe066', 8, 50); break;
         case 'spark': { const col = (HD.PROJ[e[3]] && HD.PROJ[e[3]][2]) || '#f4efe6'; this.burst(e[1], e[2] - 5, col, 5, 45); break; }
         case 'rl': { const p = w.players.get(e[1]); const key = HD.RELIC_KEYS[e[2]]; if (p && key) this.texts.push({ x: p.x, y: p.y - 26, s: HD.RELICS[key].name, col: '#e2b6ff', size: 1.25, life: 2, max: 2, vy: -12 }); break; }
+        case 'cl': this.zones = this.zones.filter(z => z.team !== 1); for (let i = 0; i < 10; i++) this.fxs.push({ k: 'light', x: (w.cine ? w.cine.x : 0) + (Math.random() * 2 - 1) * 120, y: (w.cine ? w.cine.y : 0) + (Math.random() * 2 - 1) * 90, r: 40, life: 0.4, max: 0.4 }); break;
         case 'bs': this.shake = Math.max(this.shake, 6); break;
         case 'bf': {
           this.shake = Math.max(this.shake, 3);
@@ -174,8 +175,9 @@
       // burning enemies smoke
       for (const e of w.enemies.values()) if (e.burn && Math.random() < dt * 12) this.parts.push({ x: e.x + (Math.random() * 8 - 4), y: e.y, z: 8 + Math.random() * 6, vx: 0, vy: 0, vz: 25, life: 0.4, max: 0.4, col: Math.random() < 0.5 ? '#ff922b' : '#ffd43b', sz: 1 });
       this.markSeen();
+      if (this.cineStep) this.cineStep(dt, w);   // final boss cutscenes (js/cinema.js)
       // camera
-      const fp = this.focusPoint();
+      const fp = this.cineFocus ? this.cineFocus(this.focusPoint()) : this.focusPoint();
       this.cam.tx = fp[0]; this.cam.ty = fp[1];
       if (!this.cam.init) { this.cam.x = this.cam.tx; this.cam.y = this.cam.ty; this.cam.init = true; }
       const k = 1 - Math.pow(0.0005, dt);
@@ -236,6 +238,7 @@
       for (const h of w.hazards.values()) if (inView(h.x, h.y, h.r + 10)) this.drawHazard(b, h);
       for (const z of this.zones) this.drawZone(b, z);
       for (const bm of w.beams) if (!bm.fire) this.drawBeam(b, bm);
+      if (this.cineGround) this.cineGround(b, w);
       for (const f of this.fxs) if (f.k === 'summon') this.drawSummon(b, f);
       const shadow = (x, y, sw) => { const s = HD.sprite('shadow', { w: sw, h: Math.max(3, Math.round(sw * 0.4)) }); b.drawImage(s, Math.round(x - s.width / 2), Math.round(y - s.height / 2)); };
       for (const p of w.players.values()) if (inView(p.x, p.y, 20)) shadow(p.x, p.y, 11);
@@ -256,6 +259,7 @@
         const n = p.orbit;
         for (let i = 0; i < n; i++) { const a = p.orbAng + i * TAU / n, ox = p.x + Math.cos(a) * 24, oy = p.y - 6 + Math.sin(a) * 24; L.push({ y: oy + 6, f: () => this.drawOrb(b, ox, oy) }); }
       }
+      if (this.cineSort) this.cineSort(L, b, w);
       L.sort((a, c) => a.y - c.y);
       for (const it of L) it.f();
       for (const bm of w.beams) if (bm.fire) this.drawBeam(b, bm);
@@ -288,6 +292,7 @@
       if (this.raged) { const a = 0.08 + 0.05 * this.raged + 0.05 * Math.sin(this.time * 4); const g = b.createRadialGradient(bw / 2, bh / 2, Math.min(bw, bh) * 0.45, bw / 2, bh / 2, Math.max(bw, bh) * 0.75); g.addColorStop(0, 'rgba(255,40,20,0)'); g.addColorStop(1, `rgba(255,40,20,${a})`); b.fillStyle = g; b.fillRect(0, 0, bw, bh); }
       if (this.rageFlash > 0) { b.fillStyle = `rgba(255,30,30,${this.rageFlash * 0.35})`; b.fillRect(0, 0, bw, bh); }
       if (this.levelFlash > 0) { b.fillStyle = `rgba(255,224,102,${this.levelFlash * 0.25})`; b.fillRect(0, 0, bw, bh); }
+      if (this.cinePix) this.cinePix(b, w, bw, bh);
 
       /* upscale to screen */
       ctx.imageSmoothingEnabled = false;
@@ -430,6 +435,7 @@
       const x = Math.round(e.x), y = Math.round(e.y);
       const flip = Math.cos(e.dir) < 0;
       const age = this.time - e.born; if (age < 0.35) b.globalAlpha = age / 0.35;
+      if (this.enemyAlpha) { const ea = this.enemyAlpha(e); if (ea <= 0) { b.globalAlpha = 1; return; } b.globalAlpha *= ea; }
       const white = e.flash ? '#ffffff' : e.tele && Math.floor(this.time * 14) % 2 ? '#ff4d6d' : null;
       if (white && def.boss) { const wa = b.globalAlpha; this.drawEnemyBody(b, e, x, y, flip, null); b.globalAlpha = wa * 0.55; this.drawEnemyBody(b, e, x, y, flip, white); b.globalAlpha = wa; }
       else this.drawEnemyBody(b, e, x, y, flip, white);
@@ -505,6 +511,13 @@
         case 'chronomancer': { const a = this.time * 2 + e.id; for (let i = 0; i < 3; i++) { const aa = a + i * TAU / 3; b.fillStyle = '#ffe9a8'; b.fillRect(Math.round(x + Math.cos(aa) * 16), Math.round(top + h * 0.45 + Math.sin(aa) * 5), 1, 1); } break; }
         case 'swampHydra': puff('#9ef01a', 0.08, 8, 16, 0.1); break;
         case 'clockKnight': if (Math.floor(this.time * 2) % 2 === 0 && R() < 0.05) this.burst(x, top + 10, '#ffd166', 2, 20); break;
+        case 'voidKing': { // motes of nothing drift up off the cape; from phase 2 the sword burns and stars fall off it
+          puff(R() < 0.7 ? '#7b2cbf' : '#e9d5ff', e.alt ? 0.75 : 0.4, 16, 18, R() * 0.7);
+          if (e.alt) { const sx = x + (flip ? -19 : 19); if (R() < 0.5) this.parts.push({ x: sx + (R() * 2 - 1) * 2, y, z: (y - top) * (0.3 + R() * 0.6), vx: (R() - 0.5) * 16, vy: 0, vz: -10, life: 0.5, max: 0.5, col: R() < 0.5 ? '#c77dff' : '#ffffff', sz: 1 }); }
+          const ph = this.world.boss && this.world.boss[5] || 1;
+          if (ph >= 3 && R() < 0.4) this.parts.push({ x: x + (R() * 2 - 1) * 26, y: y + (R() * 2 - 1) * 10, z: 0, vx: 0, vy: 0, vz: 50 + R() * 40, life: 0.6, max: 0.6, col: R() < 0.5 ? '#9d4edd' : '#3c096c', sz: 2 });
+          break;
+        }
       }
     }
     drawHazard(b, h) {
@@ -703,6 +716,7 @@
       for (const h of w.hazards.values()) if (h.kind === 3) hole(h.x, h.y, h.r * 1.6, 0.6); else if (h.kind === 1) hole(h.x, h.y, h.r * 1.2, 0.3);
       if (w.stairsOpen) hole(m.stairs.tx * T + 8, m.stairs.ty * T + 8, 50, 0.85);
       for (const e of w.enemies.values()) if (e.type === 'abyssEye') hole(e.x, e.y - 22, 60, 0.7); else if (e.type === 'emberGolem') hole(e.x, e.y - 18, 70, 0.8); else if (e.type === 'wraithQueen') hole(e.x, e.y - 24, 46, 0.6); else if (BOSS_GLOW[e.type]) hole(e.x, e.y - 18 - (e.hop || 0), BOSS_GLOW[e.type], 0.75); else if (HD.ENEMIES[e.type].boss) hole(e.x, e.y - 14, 44, 0.55); else if (e.burn) hole(e.x, e.y - 6, 18, 0.6);
+      if (this.cineLights) this.cineLights(hole, w);
       d.globalCompositeOperation = 'source-over';
       d.setTransform(1, 0, 0, 1, 0, 0);
       b.setTransform(1, 0, 0, 1, 0, 0);
@@ -769,7 +783,8 @@
         ctx.globalAlpha = 1;
       }
       // minimap
-      if (this.showMini && !w.demo && this.miniC) this.drawMinimap(ctx, w, u);
+      if (this.showMini && !w.demo && this.miniC && !this.cineK) this.drawMinimap(ctx, w, u);
+      if (this.cineOverlay) this.cineOverlay(ctx, w, u);
     }
     drawMinimap(ctx, w, u) {
       const small = this.cv.height / u < 500 || this.cv.width / u < 600;
@@ -810,6 +825,9 @@
     dfire(b, p, col, r, ang, t) { b.rotate(ang); for (let i = 5; i >= 1; i--) { b.globalAlpha = 0.12 * (6 - i); b.fillStyle = i > 2 ? '#d9480f' : col; b.beginPath(); b.arc(-i * 2.4, Math.sin(t * 25 + i + p.id) * 1, r * (1 - i * 0.12), 0, TAU); b.fill(); } b.globalAlpha = 1; b.fillStyle = col; b.beginPath(); b.arc(0, 0, r, 0, TAU); b.fill(); b.fillStyle = '#ffe066'; b.beginPath(); b.arc(0.8, 0, r * 0.55, 0, TAU); b.fill(); },
     spore(b, p, col, r, ang, t) { b.fillStyle = 'rgba(216,245,122,0.3)'; b.beginPath(); b.arc(0, 0, r + 1.5, 0, TAU); b.fill(); b.fillStyle = col; b.beginPath(); b.arc(0, 0, r, 0, TAU); b.fill(); b.fillStyle = '#7a8f2a'; for (let i = 0; i < 3; i++) { const a = t * 3 + p.id + i * 2.1; b.fillRect(Math.round(Math.cos(a) * (r - 1.5)), Math.round(Math.sin(a) * (r - 1.5)), 1, 1); } },
     spark(b, p, col, r, ang, t) { b.globalCompositeOperation = 'lighter'; b.fillStyle = 'rgba(155,231,255,0.35)'; b.beginPath(); b.arc(0, 0, r + 2, 0, TAU); b.fill(); b.strokeStyle = '#e7f9ff'; b.lineWidth = 1; for (let i = 0; i < 2; i++) { const a = Math.random() * TAU; b.beginPath(); b.moveTo(0, 0); b.lineTo(Math.cos(a) * (r + 3), Math.sin(a) * (r + 3)); b.stroke(); } b.globalCompositeOperation = 'source-over'; b.fillStyle = '#ffffff'; b.beginPath(); b.arc(0, 0, r - 1.5, 0, TAU); b.fill(); },
+    // the final boss: a violet orb with a white heart and a dark rim, so it reads on any floor
+    void(b, p, col, r, ang, t) { const pl = 0.8 + 0.2 * Math.sin(t * 12 + p.id); b.fillStyle = 'rgba(123,44,191,0.4)'; b.beginPath(); b.arc(0, 0, r + 2.5 * pl, 0, TAU); b.fill(); b.fillStyle = '#240046'; b.beginPath(); b.arc(0, 0, r + 0.6, 0, TAU); b.fill(); b.fillStyle = col; b.beginPath(); b.arc(0, 0, r - 0.4, 0, TAU); b.fill(); b.fillStyle = '#ffffff'; b.beginPath(); b.arc(-0.4, -0.4, r * 0.42, 0, TAU); b.fill(); },
+    vblade(b, p, col, r, ang, t) { b.rotate(ang); b.lineCap = 'round'; b.strokeStyle = 'rgba(157,78,221,0.45)'; b.lineWidth = 6; b.beginPath(); b.arc(-4, 0, r + 1, -1.2, 1.2); b.stroke(); b.strokeStyle = '#3c096c'; b.lineWidth = 3.5; b.beginPath(); b.arc(-4, 0, r, -1.1, 1.1); b.stroke(); b.strokeStyle = col; b.lineWidth = 1.6; b.beginPath(); b.arc(-4, 0, r, -1.0, 1.0); b.stroke(); b.fillStyle = '#ffffff'; b.fillRect(r - 4.5, -0.5, 1.5, 1); },
     time(b, p, col, r, ang, t) { b.strokeStyle = col; b.lineWidth = 1.2; b.beginPath(); b.arc(0, 0, r, 0, TAU); b.stroke(); b.fillStyle = 'rgba(255,233,168,0.25)'; b.beginPath(); b.arc(0, 0, r, 0, TAU); b.fill(); b.strokeStyle = '#fffbe6'; b.beginPath(); b.moveTo(0, 0); b.lineTo(Math.cos(t * 6) * (r - 1), Math.sin(t * 6) * (r - 1)); b.moveTo(0, 0); b.lineTo(Math.cos(t * 0.8) * (r - 2), Math.sin(t * 0.8) * (r - 2)); b.stroke(); },
   };
   function drop(b, p, col, r, ang, t) {

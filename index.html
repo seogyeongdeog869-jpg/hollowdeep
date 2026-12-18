@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>할로우딥 HOLLOWDEEP</title>
+<meta name="claude:search" content="쿼터뷰 2D 로그라이크 협동 멀티플레이 RPG 게임, P2P QR 참가">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0912">
+<meta name="description" content="비스듬히 내려다보는 2D 로그라이크 협동 RPG. 최대 4명이 P2P로 함께, QR 코드로 바로 참가.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="ui">
+  <!-- title -->
+  <section id="title" class="screen">
+    <div class="titleBox">
+      <h1 class="logo">HOLLOWDEEP<span>할로우딥</span></h1>
+      <p class="tag">끝없이 내려가는 지하 던전, 최대 4명이 함께</p>
+      <label class="field">이름 <input id="nameInput" maxlength="12" autocomplete="off"></label>
+      <div id="classPick"></div>
+      <p id="joinHint" class="joinHint hidden"></p>
+      <div class="btnRow">
+        <button id="btnHost" class="big primary">방 만들기<small>혼자 또는 친구와</small></button>
+        <div class="joinBox">
+          <input id="joinCode" maxlength="5" placeholder="방 코드" autocomplete="off" autocapitalize="characters" spellcheck="false">
+          <button id="btnJoin" class="big">참가하기</button>
+        </div>
+      </div>
+      <p id="netNote" class="muted"></p>
+      <div class="smallRow"><button id="sfxBtn" class="chip"></button><button id="musBtn" class="chip"></button><button id="helpBtn" class="chip">조작법</button><span id="ver" class="muted"></span></div>
+    </div>
+  </section>
+
+  <!-- lobby -->
+  <section id="lobby" class="screen hidden">
+    <div class="lobbyBox">
+      <div id="qrSide" class="qrSide">
+        <div id="qrBox" class="qr"></div>
+        <div class="codeLine">방 코드 <b id="lobbyCode">-----</b></div>
+        <div id="joinUrlRow" class="urlRow hidden"><code id="joinUrl"></code><button id="btnCopy" class="chip">복사</button></div>
+      </div>
+      <div class="lobbyMain">
+        <h2 id="lobbyTitle">방을 만들었어요</h2>
+        <p id="netStatus" class="netStatus"></p>
+        <div class="listHead"><span>함께하는 사람</span><span id="lobbyCount"></span></div>
+        <div id="playerList"></div>
+        <p class="muted padHint">같은 화면에서 같이 하려면: 키보드 2P를 추가하거나, 게임패드를 꽂고 A 버튼을 누르세요.</p>
+        <div id="lobbyHostBtns" class="btnRow">
+          <button id="btnAddKb2" class="chip">키보드 2P 추가</button>
+          <button id="btnStart" class="big primary">시작하기</button>
+        </div>
+        <button id="btnLobbyBack" class="chip back">← 나가기</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- in-game HUD -->
+  <section id="hud" class="hidden">
+    <div class="topBar">
+      <span id="hFloor" class="pill"></span>
+      <div class="xpWrap"><span id="hLevel"></span><div class="bar xp"><i id="hXp"></i></div></div>
+      <span class="pill gold">● <b id="hGold">0</b></span>
+      <span class="pill kills">처치 <b id="hKills">0</b></span>
+      <span class="pill" id="hTime">0:00</span>
+      <button id="btnInvite" class="chip hidden">초대 QR</button>
+      <button id="btnMenu" class="chip">메뉴</button>
+    </div>
+    <div id="bossBar" class="bossBar hidden"><b id="bossName"></b><div class="bar boss"><i id="bossHp"></i></div></div>
+    <div id="hHint" class="hint hidden"></div>
+    <div id="pausedTag" class="pausedTag hidden">일시정지 · 강화를 고르면 계속돼요</div>
+    <div id="hPlayers" class="players"></div>
+    <div id="hMates" class="mates"></div>
+  </section>
+
+  <div id="cards" class="cards hidden"></div>
+
+  <section id="menu" class="modal hidden"><div class="panel">
+    <h2>메뉴</h2><p id="menuNote" class="muted"></p>
+    <button id="mResume" class="big primary">계속하기</button>
+    <button id="mInvite" class="big">친구 초대 QR</button>
+    <div class="smallRow"><button id="mSfx" class="chip"></button><button id="mMus" class="chip"></button></div>
+    <button id="mLeave" class="chip back">타이틀로 나가기</button>
+  </div></section>
+
+  <section id="invite" class="modal hidden"><div class="panel">
+    <h2>친구 초대</h2>
+    <div id="inviteQr" class="qr"></div>
+    <div class="codeLine">방 코드 <b id="inviteCode"></b></div>
+    <code id="inviteUrl" class="urlSmall"></code>
+    <p class="muted">게임 중에도 들어올 수 있어요. 들어오면 동료 옆에서 시작해요.</p>
+    <button id="inviteClose" class="big primary">닫기</button>
+  </div></section>
+
+  <section id="over" class="modal hidden"><div class="panel wide">
+    <h2>모두 쓰러졌어요</h2>
+    <div id="overStats"></div>
+    <p id="overWait" class="muted">호스트가 다시 시작하면 함께 이어서 해요.</p>
+    <div class="btnRow"><button id="btnRetry" class="big primary">다시 도전</button><button id="btnOverLeave" class="big">타이틀로</button></div>
+  </div></section>
+
+  <section id="victory" class="modal hidden"><div class="panel">
+    <h2>심연의 눈을 쓰러뜨렸어요!</h2>
+    <p>던전을 끝까지 정복했어요. 계단으로 내려가면 적이 더 강해진 <b>심연 2회차</b>가 시작돼요. 강화와 유물은 그대로 가져가요.</p>
+    <button id="btnVictoryClose" class="big primary">계속 내려가기</button>
+  </div></section>
+
+  <section id="help" class="modal hidden"><div class="panel wide">
+    <h2>조작법</h2>
+    <table class="keys">
+      <thead><tr><th></th><th>키보드 + 마우스</th><th>키보드 2P</th><th>게임패드</th><th>모바일</th></tr></thead>
+      <tbody>
+        <tr><td>이동</td><td>WASD</td><td>방향키</td><td>왼쪽 스틱</td><td>왼쪽 화면 드래그</td></tr>
+        <tr><td>조준</td><td>마우스</td><td>자동 조준</td><td>오른쪽 스틱</td><td>오른쪽 화면 드래그</td></tr>
+        <tr><td>공격</td><td>왼쪽 클릭 / J</td><td>.</td><td>오른쪽 스틱 / RT</td><td>오른쪽 드래그 또는 자동 공격</td></tr>
+        <tr><td>스킬</td><td>오른쪽 클릭 / E</td><td>/</td><td>X / LB</td><td>스킬 버튼</td></tr>
+        <tr><td>대시</td><td>Space / Shift</td><td>오른쪽 Shift / Enter</td><td>A / RB</td><td>대시 버튼</td></tr>
+        <tr><td>강화 고르기</td><td>1 2 3 / 클릭</td><td>7 8 9</td><td>십자키 ◀ ▲ ▶</td><td>카드 터치</td></tr>
+      </tbody>
+    </table>
+    <ul class="rules">
+      <li>방에 들어가면 문이 잠기고 적이 나와요. 다 쓰러뜨리면 문이 열려요.</li>
+      <li>경험치는 팀이 함께 모아요. 레벨이 오르면 각자 강화 카드를 하나씩 골라요.</li>
+      <li>보물상자를 열면 모두 유물을 하나씩 받아요.</li>
+      <li>쓰러진 동료 옆에 2초 정도 서 있으면 살아나요. 모두 쓰러지면 끝이에요.</li>
+      <li>3층마다 보스가 있어요. 6층 보스를 쓰러뜨리면 더 어려운 다음 회차로 이어져요.</li>
+      <li>M: 미니맵 켜고 끄기 · Esc: 메뉴</li>
+    </ul>
+    <button id="helpClose" class="big primary">알겠어요</button>
+  </div></section>
+
+  <div id="touch"></div>
+  <div id="toasts"></div>
+</div>
+
+<script src="lib/peerjs.min.js"></script>
+<script src="lib/qrcode.js"></script>
+<script src="js/core.js"></script>
+<script src="js/sprites.js"></script>
+<script src="js/dungeon.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/net.js"></script>
+<script src="js/world.js"></script>
+<script src="js/input.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/render.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

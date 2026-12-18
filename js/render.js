@@ -21,7 +21,7 @@
       this.shake = 0; this.zoom = 3; this.dpr = 1;
       this.parts = []; this.texts = []; this.fxs = []; this.trails = []; this.zones = [];
       this.banner = null; this.focus = []; this.world = null; this.time = 0;
-      this.hurtVig = 0; this.levelFlash = 0; this.slashes = new Map(); this.hurtT = new Map(); this.trailT = new Map();
+      this.hurtVig = 0; this.levelFlash = 0; this.rageFlash = 0; this.lowHp = 1; this.raged = 0; this.slashes = new Map(); this.hurtT = new Map(); this.trailT = new Map();
       this.mapId = null; this.fogDirty = true; this.miniT = 0; this.demoT = 0;
       this.reduced = false; this.showMini = true;
       this.resize();
@@ -112,7 +112,8 @@
         case 'lt': this.fxs.push({ k: 'bolt', x1: e[1], y1: e[2], x2: e[3], y2: e[4], life: 0.18, max: 0.18, seed: Math.random() * 1000 }); this.fxs.push({ k: 'light', x: e[3], y: e[4], r: 50, life: 0.2, max: 0.2 }); break;
         case 'zw': this.zones.push({ x: e[1], y: e[2], r: e[3], life: e[4] / 100, max: e[4] / 100, team: e[5] }); break;
         case 'sh': if (e[2] < 0 || this.focus.indexOf(e[2]) >= 0) this.shake = Math.max(this.shake, e[1]); break;
-        case 'ph': this.hurtT.set(e[1], 0.15); if (this.focus.indexOf(e[1]) >= 0) this.hurtVig = 0.5; break;
+        case 'ph': this.hurtT.set(e[1], 0.15); if (this.focus.indexOf(e[1]) >= 0) this.hurtVig = e[2] ? 1 : 0.5; break;
+        case 'rg': this.rageFlash = 0.7; this.shake = Math.max(this.shake, 9); break;
         case 'bn': this.banner = { a: e[1], b: e[2], life: 2.6, max: 2.6 }; break;
         case 'lv': this.levelFlash = 0.6; for (const p of w.players.values()) { this.fxs.push({ k: 'ring', x: p.x, y: p.y - 6, r0: 4, r1: 34, life: 0.5, max: 0.5, col: 'rgba(255,224,102,0.95)' }); this.burst(p.x, p.y - 6, '#ffe066', 16, 70); } break;
         case 'dn': { const p = w.players.get(e[1]); if (p) this.burst(p.x, p.y - 6, '#9aa3b6', 20, 60); break; }
@@ -161,7 +162,7 @@
       for (const t of this.trails) t.life -= dt; this.trails = this.trails.filter(t => t.life > 0);
       for (const [k, s] of this.slashes) { s.t += dt; if (s.t > 0.2) this.slashes.delete(k); }
       for (const [k, v] of this.hurtT) { if (v - dt <= 0) this.hurtT.delete(k); else this.hurtT.set(k, v - dt); }
-      this.hurtVig = Math.max(0, this.hurtVig - dt * 1.6); this.levelFlash = Math.max(0, this.levelFlash - dt);
+      this.hurtVig = Math.max(0, this.hurtVig - dt * 1.6); this.levelFlash = Math.max(0, this.levelFlash - dt); this.rageFlash = Math.max(0, this.rageFlash - dt * 1.2);
       if (this.banner) { this.banner.life -= dt; if (this.banner.life <= 0) this.banner = null; }
       this.shake = Math.max(0, this.shake - dt * 30);
       // dash afterimages
@@ -276,6 +277,16 @@
 
       /* hurt vignette and level flash in pixel space */
       if (this.hurtVig > 0) { const g = b.createRadialGradient(bw / 2, bh / 2, Math.min(bw, bh) * 0.3, bw / 2, bh / 2, Math.max(bw, bh) * 0.7); g.addColorStop(0, 'rgba(200,0,30,0)'); g.addColorStop(1, `rgba(200,0,30,${this.hurtVig * 0.7})`); b.fillStyle = g; b.fillRect(0, 0, bw, bh); }
+      // low health: the screen edge pulses red like a heartbeat, faster the lower it gets
+      if (this.lowHp < 0.35) {
+        const k = 1 - this.lowHp / 0.35, beat = Math.pow(Math.max(0, Math.sin(this.time * (5 + 6 * k))), 6);
+        const a = 0.18 + 0.32 * k + 0.25 * beat * (0.5 + k);
+        const g = b.createRadialGradient(bw / 2, bh / 2, Math.min(bw, bh) * (0.42 - 0.12 * k), bw / 2, bh / 2, Math.max(bw, bh) * 0.68);
+        g.addColorStop(0, 'rgba(160,0,20,0)'); g.addColorStop(1, `rgba(160,0,20,${Math.min(0.85, a)})`); b.fillStyle = g; b.fillRect(0, 0, bw, bh);
+      }
+      // an enraged boss tints the edges of the screen
+      if (this.raged) { const a = 0.08 + 0.05 * this.raged + 0.05 * Math.sin(this.time * 4); const g = b.createRadialGradient(bw / 2, bh / 2, Math.min(bw, bh) * 0.45, bw / 2, bh / 2, Math.max(bw, bh) * 0.75); g.addColorStop(0, 'rgba(255,40,20,0)'); g.addColorStop(1, `rgba(255,40,20,${a})`); b.fillStyle = g; b.fillRect(0, 0, bw, bh); }
+      if (this.rageFlash > 0) { b.fillStyle = `rgba(255,30,30,${this.rageFlash * 0.35})`; b.fillRect(0, 0, bw, bh); }
       if (this.levelFlash > 0) { b.fillStyle = `rgba(255,224,102,${this.levelFlash * 0.25})`; b.fillRect(0, 0, bw, bh); }
 
       /* upscale to screen */
@@ -482,6 +493,7 @@
       // small living details: each boss gives off its own kind of particle
       const R = Math.random, top = y - h - lift;
       const puff = (col, n, vz, spread, yo) => { if (R() < n) this.parts.push({ x: x + (R() * 2 - 1) * spread, y, z: (y - top) * (yo === undefined ? R() : yo), vx: (R() - 0.5) * 10, vy: 0, vz, life: 0.7, max: 0.7, col, sz: 1 }); };
+      if (e.rage) { puff(R() < 0.5 ? '#ff3b3b' : '#ff8a3d', 0.7, 40, 16); }
       switch (e.type) {
         case 'sporeLord': puff(R() < 0.5 ? '#d8f57a' : '#b6d957', 0.25, 12, 14); break;
         case 'frostWitch': puff('#e7fbff', 0.3, -6, 14, 1); break;

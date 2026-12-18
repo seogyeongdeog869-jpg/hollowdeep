@@ -9,7 +9,7 @@
 <meta name="description" content="비스듬히 내려다보는 2D 로그라이크 협동 RPG. 최대 4명이 P2P로 함께, QR 코드로 바로 참가.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&display=swap">
-<link rel="stylesheet" href="style.css?v=1.2.0">
+<link rel="stylesheet" href="style.css?v=1.3.0">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -19,7 +19,7 @@
   <section id="title" class="screen">
     <div class="titleBox">
       <h1 class="logo">HOLLOWDEEP<span>할로우딥</span></h1>
-      <p class="tag">보스 러시 · 보스 20마리 · 무기와 장비를 모으며 최대 4명이 함께</p>
+      <p class="tag">보스 러시 · 보스 20마리 · 난이도 4단계 · 무기와 장비를 모으며 최대 4명이 함께</p>
       <label class="field">이름 <input id="nameInput" maxlength="12" autocomplete="off"></label>
       <div id="classPick"></div>
       <p id="joinHint" class="joinHint hidden"></p>
@@ -49,6 +49,9 @@
         <div class="listHead"><span>함께하는 사람</span><span id="lobbyCount"></span></div>
         <div id="playerList"></div>
         <p class="muted padHint">같은 화면에서 같이 하려면: 키보드 2P를 추가하거나, 게임패드를 꽂고 A 버튼을 누르세요.</p>
+        <div class="listHead"><span>난이도</span><span id="diffWho"></span></div>
+        <div id="diffRow" class="chips diffRow"></div>
+        <p id="diffDesc" class="diffDesc"></p>
         <div id="lobbyHostBtns" class="btnRow">
           <button id="btnAddKb2" class="chip">키보드 2P 추가</button>
           <button id="btnStart" class="big primary">시작하기</button>
@@ -61,6 +64,7 @@
   <!-- in-game HUD -->
   <section id="hud" class="hidden">
     <div class="topBar">
+      <span id="hDiff" class="pill diffPill"></span>
       <span id="hFloor" class="pill"></span>
       <div class="xpWrap"><span id="hLevel"></span><div class="bar xp"><i id="hXp"></i></div></div>
       <span class="pill gold">● <b id="hGold">0</b></span>
@@ -70,7 +74,7 @@
       <button id="btnInvite" class="chip hidden">초대 QR</button>
       <button id="btnMenu" class="chip">메뉴</button>
     </div>
-    <div id="bossBar" class="bossBar hidden"><b id="bossName"></b><div class="bar boss"><i id="bossHp"></i></div></div>
+    <div id="bossBar" class="bossBar hidden"><b id="bossName"></b><em id="bossRage"></em><div class="bar boss"><i id="bossHp"></i></div></div>
     <div id="hHint" class="hint hidden"></div>
     <div id="pausedTag" class="pausedTag hidden">일시정지 · 강화를 고르면 계속돼요</div>
     <div id="hPlayers" class="players"></div>
@@ -131,12 +135,15 @@
     </table>
     <ul class="rules">
       <li>보스 러시예요. 일반 몬스터 없이 투기장마다 보스가 한 마리씩, 모두 20마리가 나와요. 처음 보스들은 순하고, 갈수록 조금씩 거칠어져요.</li>
+      <li>방에서 난이도를 골라요 (쉬움·보통·어려움·지옥, 방장이 고른 대로). 보통부터는 공짜 회복이 줄고 보스가 아프게 때려요.</li>
+      <li>사람이 많을수록 보스 체력과 탄막이 늘고, 보스가 여러 사람을 번갈아 노리며 다른 사람에게도 탄을 쏴요.</li>
+      <li>보통·어려움·지옥에서는 보스를 오래 끌면 <b>분노</b>해요. 보스 체력바 아래 시간이 다 되면 더 빠르고 아파지고, 20초마다 더 거세져요.</li>
       <li>보스를 쓰러뜨리면 무기·방어구·장신구가 떨어져요. 가방(I)을 열어 ▲ 표시가 붙은 더 좋은 장비로 바꿔 끼세요.</li>
       <li>무기마다 공격 방식이 달라요 (장검·창·쌍단검·전투 망치·사냥 활·석궁·연발 쇠뇌·마력 지팡이·마법서·번개 지팡이). 직업에 맞는 계열이면 피해 +15%예요.</li>
       <li>보스를 쓰러뜨리면 투기장에 상인이 나타나요. 가까이 가서 가방을 열면 골드로 장비나 회복약을 살 수 있어요.</li>
       <li>바닥에 빨간 원이 깜박이면 곧 터져요. 기둥 뒤에 숨으면 탄을 막을 수 있어요.</li>
       <li>보스는 체력이 절반 아래로 내려가면 2페이즈로 더 빠르고 거칠어져요.</li>
-      <li>보스를 쓰러뜨리면 모두 강화 카드 +2, 보물상자(유물), 물약이 나와요. 시작할 때도 카드 한 장을 골라요.</li>
+      <li>보스를 쓰러뜨리면 모두 강화 카드 +2, 보물상자(유물)가 나와요. 물약은 쉬움·보통에서만 나와요. 시작할 때도 카드 한 장을 골라요.</li>
       <li>쓰러진 동료 옆에 2초 정도 서 있으면 살아나요. 모두 쓰러지면 끝이에요.</li>
       <li>20번째 보스 심연의 눈을 쓰러뜨리면 보스가 더 강해진 다음 회차로 이어져요.</li>
       <li>M: 미니맵 켜고 끄기 · Esc: 메뉴</li>
@@ -150,18 +157,18 @@
 
 <script src="lib/peerjs.min.js"></script>
 <script src="lib/qrcode.js"></script>
-<script src="js/core.js?v=1.2.0"></script>
-<script src="js/items.js?v=1.2.0"></script>
-<script src="js/sprites.js?v=1.2.0"></script>
-<script src="js/bossart.js?v=1.2.0"></script>
-<script src="js/dungeon.js?v=1.2.0"></script>
-<script src="js/sim.js?v=1.2.0"></script>
-<script src="js/bosses.js?v=1.2.0"></script>
-<script src="js/net.js?v=1.2.0"></script>
-<script src="js/world.js?v=1.2.0"></script>
-<script src="js/input.js?v=1.2.0"></script>
-<script src="js/audio.js?v=1.2.0"></script>
-<script src="js/render.js?v=1.2.0"></script>
-<script src="js/main.js?v=1.2.0"></script>
+<script src="js/core.js?v=1.3.0"></script>
+<script src="js/items.js?v=1.3.0"></script>
+<script src="js/sprites.js?v=1.3.0"></script>
+<script src="js/bossart.js?v=1.3.0"></script>
+<script src="js/dungeon.js?v=1.3.0"></script>
+<script src="js/sim.js?v=1.3.0"></script>
+<script src="js/bosses.js?v=1.3.0"></script>
+<script src="js/net.js?v=1.3.0"></script>
+<script src="js/world.js?v=1.3.0"></script>
+<script src="js/input.js?v=1.3.0"></script>
+<script src="js/audio.js?v=1.3.0"></script>
+<script src="js/render.js?v=1.3.0"></script>
+<script src="js/main.js?v=1.3.0"></script>
 </body>
 </html>

@@ -28,7 +28,7 @@
         this.meta.set(pm.id, pm);
         const p = this.players.get(pm.id); if (p) Object.assign(p, { name: pm.name, cls: pm.cls, color: pm.color, maxHp: pm.st.maxHp, orbit: pm.st.orbit, wk: pm.eq && pm.eq.w ? pm.eq.w.k : null });
       }
-      this.shop = m.shop || null;
+      this.shop = m.shop || null; if (m.dk) this.dk = m.dk;
       for (const id of [...this.meta.keys()]) if (this.order.indexOf(id) < 0) { this.meta.delete(id); this.players.delete(id); }
       if (this.pred) { const pm = this.meta.get(this.pred.id); if (pm) this.pred.st = pm.st; }
     }
@@ -54,7 +54,7 @@
         let e = this.enemies.get(id);
         if (!e) { e = { id, type: HD.ENEMY_KEYS[a[1]], x: a[2] / 10, y: a[3] / 10, born: this.time, walk: Math.random() * 3 }; this.enemies.set(id, e); }
         e.tx = a[2] / 10; e.ty = a[3] / 10; e.hpPct = a[4]; const f = a[5];
-        e.tele = !!(f & 1); e.elite = !!(f & 2); e.flash = !!(f & 4); e.burn = !!(f & 8); e.slow = !!(f & 16); e.stun = !!(f & 32); e.alt = !!(f & 64);
+        e.tele = !!(f & 1); e.elite = !!(f & 2); e.flash = !!(f & 4); e.burn = !!(f & 8); e.slow = !!(f & 16); e.stun = !!(f & 32); e.alt = !!(f & 64); e.rage = !!(f & 128);
         e.hop = a[6] / 10; e.dir = a[7] / 100;
         if (inst || HD.dist2(e.x, e.y, e.tx, e.ty) > 56 * 56) { e.x = e.tx; e.y = e.ty; } // snap on teleports
       }

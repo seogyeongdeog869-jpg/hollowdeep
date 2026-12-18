@@ -2,7 +2,7 @@
 'use strict';
 var HD = window.HD = window.HD || {};
 
-HD.VERSION = '1.2.0';
+HD.VERSION = '1.3.0';
 HD.BOSS_RUSH = true;  // every floor is a single boss arena, no regular monsters
 HD.T = 16;            // tile size in pixels
 HD.WALL_H = 12;       // how tall walls look in the 3/4 view
@@ -132,6 +132,23 @@ HD.BOSS_ORDER.forEach((k, i) => {
   d.xp = Math.round(30 + i * 4);
   d.order = i;
 });
+/* difficulty: the host picks one in the lobby. easy is exactly v1.2.0.
+   hp/dmg: boss health and hit damage, sm: bullet and move speed, dn: bullets per pattern, rest: pause between patterns,
+   warn: how long warnings show, heal: healing after each boss, potion: the free potion after a boss (0 = none),
+   inv: invincibility after a hit, regen: regen and life steal, enrage: rage timer scale (0 = never),
+   taper: how much the boss multipliers ease off toward boss 20 (late bosses are already hard on their own) */
+HD.DIFFS = {
+  easy:   { name: '쉬움',   col: '#8ce99a', desc: '예전(v1.2) 그대로. 처음 해 보는 사람용', hp: 1,    dmg: 1,    sm: 1,    dn: 1,    rest: 1,    warn: 1,    dnCap: 1.6, restMin: 0.5,  heal: 0.2,  potion: 0.35, shopHeal: 0.5,  shopMul: 1,   inv: 0.75, regen: 1,   revive: 0.4,  reviveT: 2.2, enrage: 0, taper: 0 },
+  normal: { name: '보통',   col: '#ffd43b', desc: '방심하면 첫 보스한테도 죽어요. 분노 타이머 있음', hp: 1.45, dmg: 1.85, sm: 1.14, dn: 1.4,  rest: 0.62, warn: 0.85, dnCap: 2.0, restMin: 0.42, heal: 0.1,  potion: 0.3,  shopHeal: 0.45, shopMul: 1.2, inv: 0.62, regen: 0.75, revive: 0.35, reviveT: 2.6, enrage: 0.9, taper: 0.7 },
+  hard:   { name: '어려움', col: '#ff922b', desc: '공짜 회복이 거의 없고 탄막이 빽빽해요', hp: 1.75, dmg: 2.2,  sm: 1.22, dn: 1.6,  rest: 0.52, warn: 0.74, dnCap: 2.3, restMin: 0.35, heal: 0.05, potion: 0,    shopHeal: 0.4,  shopMul: 1.5, inv: 0.55, regen: 0.55, revive: 0.3,  reviveT: 3.0, enrage: 0.8, taper: 0.5 },
+  hell:   { name: '지옥',   col: '#ff4d6d', desc: '회복 없음, 두세 대면 끝. 진짜 각오하고', hp: 2.2,  dmg: 3.1,  sm: 1.36, dn: 2.0,  rest: 0.4,  warn: 0.64, dnCap: 2.7, restMin: 0.28, heal: 0,    potion: 0,    shopHeal: 0.35, shopMul: 2,   inv: 0.5,  regen: 0.35, revive: 0.25, reviveT: 3.4, enrage: 0.6, taper: 0.3 },
+};
+HD.DIFF_KEYS = ['easy', 'normal', 'hard', 'hell'];
+/* co-op scaling, on top of the difficulty: more players = a tougher boss that spreads its attacks over everyone */
+HD.partyScale = n => {
+  n = Math.max(1, Math.min(4, n | 0)); const k = n - 1;
+  return { n, hp: 1 + 0.8 * k, dn: 1 + 0.12 * k, rest: 1 - 0.07 * k, sm: 1 + 0.04 * k, echo: k ? 5.8 - 0.8 * k : 0 };
+};
 HD.bossFor = floor => HD.BOSS_ORDER[(floor - 1) % HD.BOSS_ORDER.length];
 
 /* ---------- upgrades (level up cards) ---------- */

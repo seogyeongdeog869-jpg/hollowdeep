@@ -2,6 +2,8 @@
 'use strict';
 (function () {
   const BOSS_EXTRA = { wraithQueen: 0.9, stormSpirit: 1.4, crystalGiant: 1.15, lichKing: 1.25, abyssDragon: 1.45 };
+  // extra per-boss nudges for the harder modes only (easy stays exactly as v1.2.0)
+  const HARD_NUDGE = { warlord: 0.8, sporeLord: 1.2, boneLord: 0.9, wraithQueen: 0.62, shadowAssassin: 0.7, chronomancer: 0.85, batQueen: 1.15, frostWitch: 1.1 };
   const T = HD.T;
   HD.PICK_KEYS = ['gem', 'gem2', 'gem3', 'coin', 'potion', 'chest', 'relic', 'chestOpen', 'fount', 'item', 'shop'];
   HD.BAG_MAX = 8;
@@ -44,6 +46,7 @@
 
   /* ---------- player movement (identical on host and on the client that predicts itself) ---------- */
   HD.DASH_T = 0.18; HD.DASH_SPD = 330;
+  HD.RAGE_STEP = 20;   // seconds between rage levels once a boss is enraged
   HD.stepMove = function (p, inp, dt, map) {
     const st = p.st;
     if (p.dashCharges < st.dashMax) { p.dashRe = (p.dashRe || 0) + dt; if (p.dashRe >= 1.1) { p.dashRe = 0; p.dashCharges++; } }
@@ -97,7 +100,13 @@
       this.boss = null; this.stairsOpen = false; this.descendT = 0; this.gather = 0; this.map = null;
       this.runTime = 0; this.floorAnnounce = 0;
       this.beams = []; this.hazards = []; this.sched = []; this.shop = null; this.zoneMul = 1;
+      this.setDiff('normal');
     }
+    /* difficulty chosen by the host in the lobby (see HD.DIFFS in core.js) */
+    setDiff(k) { this.diffKey = HD.DIFFS[k] ? k : 'normal'; this.D = HD.DIFFS[this.diffKey]; this.metaDirty = true; }
+    party() { return HD.partyScale(this.players.length); }
+    // a difficulty value, eased toward the easy (v1.2) value for the late bosses by the difficulty's taper
+    dm(k) { const v = this.D[k], b = HD.DIFFS.easy[k]; return b + (v - b) * (1 - this.D.taper * (HD.BOSS_RUSH ? Math.sqrt(this.tier()) : 0)); }
     ev(...a) { this.events.push(a); }
     id() { return this.nid++; }
     alive() { return this.players.filter(p => !p.downed); }
@@ -194,8 +203,8 @@
       const n = Math.max(1, this.players.length);
       // boss rush: per-boss health and damage come from the 20-boss curve in core.js; only co-op and loops scale here
       if (HD.BOSS_RUSH) return {
-        hp: (1 + 0.9 * this.loop) * (1 + 0.7 * (n - 1)),
-        dmg: 1 + 0.4 * this.loop,
+        hp: (1 + 0.9 * this.loop) * HD.partyScale(n).hp * this.dm('hp'),
+        dmg: (1 + 0.4 * this.loop) * this.dm('dmg'),
         spd: 1,
       };
       return {
@@ -225,12 +234,41 @@
     tierBoss(e) {
       const lv = this.tier(), L = this.loop;
       e.lv = lv;
-      const q = lv * lv, ex = BOSS_EXTRA[e.type] || 1;      // late bosses ramp harder; a few get a personal nudge
-      e.sm = (0.78 + 0.22 * lv + 0.12 * q) * (1 + 0.12 * L);           // bullet and move speed
-      e.dn = Math.min(1.6, (0.55 + 0.45 * lv + 0.25 * q + 0.15 * L) * ex);    // how many bullets per pattern
-      e.rest = Math.max(0.5, (1.7 - 0.7 * lv - 0.4 * q - 0.2 * L) / ex);     // pause length between patterns
+      const q = lv * lv, ex = (BOSS_EXTRA[e.type] || 1) * (this.diffKey !== 'easy' ? HARD_NUDGE[e.type] || 1 : 1);      // late bosses ramp harder; a few get a personal nudge
+      const D = this.D, P = this.party();                    // difficulty, then the number of players, on top of the curve
+      e.sm = (0.78 + 0.22 * lv + 0.12 * q) * (1 + 0.12 * L) * this.dm('sm') * P.sm;                                  // bullet and move speed
+      e.dn = Math.min(this.dm('dnCap') * P.dn, (0.55 + 0.45 * lv + 0.25 * q + 0.15 * L) * ex * this.dm('dn') * P.dn);         // how many bullets per pattern
+      e.rest = Math.max(this.dm('restMin') * P.rest, (1.7 - 0.7 * lv - 0.4 * q - 0.2 * L) / ex * this.dm('rest') * P.rest);   // pause length between patterns
       e.p2m = 1.1 + 0.2 * lv + 0.1 * L;                       // phase 2 speed-up
-      this.zoneMul = Math.max(1, 1.3 - 0.3 * lv - 0.1 * L);   // early bosses warn longer
+      this.zoneMul = Math.max(1, 1.3 - 0.3 * lv - 0.1 * L) * this.dm('warn');   // early bosses warn longer; harder modes warn less
+      // rage timer: when the fight drags on, the boss gets faster and meaner every few seconds
+      e.fightT = 0; e.rage = 0;
+      e.enrageAt = this.noRage || !D.enrage ? 0 : Math.round((70 + 50 * lv + 25 * L) * D.enrage);
+      e.echoT = P.echo; e.tgtT = 0; e.tgtId = -1;
+    }
+    /* runs every step for a boss-rush boss: rage timer, co-op target switching and extra volleys at the other players */
+    bossExtras(e, dt) {
+      e.fightT += dt;
+      if (e.enrageAt && e.fightT >= e.enrageAt + e.rage * HD.RAGE_STEP && e.rage < 5) {
+        e.rage++;
+        e.sm *= 1.12; e.rest *= 0.8; e.dmg *= 1.2; e.dn *= 1.1;
+        this.ev('bn', e.rage === 1 ? '분노!' : '분노 ' + e.rage + '단계', e.rage === 1 ? '보스가 더 빠르고 아파졌어요. 빨리 끝내요!' : '점점 더 거세져요');
+        this.ev('rg', e.rage); this.ev('sh', 9, -1); this.ev('bs', e.ti);
+        this.ringAt(e.x, e.y - 10, 10 + 4 * e.rage, this.R() * 6.3, 3, 70 * e.sm, e.dmg * 0.6);   // a roar of bullets
+      }
+      const P = this.party();
+      if (P.echo && this.alive().length > 1 && !e.air) {
+        e.echoT -= dt * (1 + 0.15 * e.rage);
+        if (e.echoT <= 0) {
+          e.echoT = P.echo * Math.max(0.6, e.rest);
+          for (const p of this.alive()) {
+            if (p.id === e.tgtId) continue;
+            const a = Math.atan2(p.y - 4 - (e.y - 10), p.x - e.x);
+            this.fan(e, a, 3, 0.22, 3, 78 * e.sm, e.dmg * 0.55, 4);
+          }
+          this.ev('sn', 'echo', e.x | 0, e.y | 0);
+        }
+      }
     }
     N(e, n) { return Math.max(3, Math.round(n * (e.dn || 1))); }
     toIdle(e, base, sp) { e.st = 'idle'; e.t = base * (e.rest || 1) / (sp || 1); e.tele = 0; }
@@ -323,7 +361,7 @@
         this.ev('sh', 10, -1);
         if (HD.BOSS_RUSH) {
           for (const p of this.players) { p.pending += 2; if (!p.offers.length) this.makeOffers(p); }
-          this.addPick('potion', e.x - 22, e.y + 16);
+          if (this.D.potion) this.addPick('potion', e.x - 22, e.y + 16, { heal: this.D.potion });
           this.ev('tx', e.x | 0, (e.y - 34) | 0, '강화 카드 +2', '#ffe066');
           this.metaDirty = true;
         }
@@ -333,12 +371,14 @@
     hurtPlayer(p, dmg, fromX, fromY) {
       if (p.downed || p.inv > 0 || p.dashT > 0 || p.chargeT > 0 || p.postInv > 0 || this.over) return;
       dmg = Math.max(1, Math.round(dmg * (1 - p.st.armor)));
-      p.hp -= dmg; p.inv = HD.BOSS_RUSH ? 0.75 : 0.75;
+      p.hp -= dmg; p.inv = HD.BOSS_RUSH ? this.D.inv : 0.75;
+      const big = dmg >= p.st.maxHp * 0.2;   // a big hit freezes the game for a blink and shakes harder
       const a = Math.atan2(p.y - fromY, p.x - fromX);
       p.kx += Math.cos(a) * 140; p.ky += Math.sin(a) * 140;
       this.ev('d', p.x | 0, (p.y - 14) | 0, dmg, 0, 1);
-      this.ev('ph', p.id);
-      this.ev('sh', 4, p.id);
+      this.ev('ph', p.id, big ? 1 : 0);
+      this.ev('sh', big ? 10 : 4, p.id);
+      if (big) this.hitstop = Math.max(this.hitstop, 0.08);
       if (p.st.thorns) for (const e of this.enemies) if (e.hp > 0 && HD.dist2(e.x, e.y, p.x, p.y) < 44 * 44) this.hurtEnemy(e, (6 + p.st.sdmg * 0.4) * p.st.thorns, p, { canCrit: false, status: false });
       if (p.hp <= 0) {
         p.hp = 0; p.downed = true; p.revive = 0; p.pending = p.pending; this.ev('dn', p.id);
@@ -444,7 +484,7 @@
       for (const p of this.players) {
         if (!p.downed || this.over) continue;
         const helper = this.players.some(o => o !== p && !o.downed && HD.dist2(o.x, o.y, p.x, p.y) < 26 * 26);
-        if (helper) { p.revive += dt / 2.2; if (p.revive >= 1) { p.downed = false; p.hp = Math.ceil(p.st.maxHp * 0.4); p.inv = 1.5; this.ev('rv', p.id); } }
+        if (helper) { p.revive += dt / this.D.reviveT; if (p.revive >= 1) { p.downed = false; p.hp = Math.ceil(p.st.maxHp * this.D.revive); p.inv = 1.5; this.ev('rv', p.id); } }
         else p.revive = Math.max(0, p.revive - dt * 0.5);
       }
 
@@ -535,7 +575,7 @@
       if (p.inv > 0) p.inv -= dt;
       if (p.postInv > 0) p.postInv -= dt;
       if (p.slowT > 0) p.slowT -= dt;
-      p.lcap = Math.min(2, (p.lcap || 0) + 2 * dt); // life steal heals at most 2 per second
+      p.lcap = Math.min(2, (p.lcap || 0) + 2 * this.D.regen * dt); // life steal heals at most 2 per second
       if (p.atkAnim > 0) p.atkAnim -= dt;
       if (p.castAnim > 0) p.castAnim -= dt;
       const wasDash = p.dashT > 0;
@@ -560,7 +600,7 @@
       if (inp.fire && p.atkT <= 0 && p.chargeT <= 0) { this.attack(p); p.atkT = p.st.atkCd; }
       if (inp.skill && p.skillT <= 0 && p.chargeT <= 0) { this.skill(p); p.skillT = p.st.cd; }
       // regen
-      if (p.st.regen && p.hp < p.st.maxHp) { p.regenAcc += p.st.regen * dt; if (p.regenAcc >= 1) { const h = Math.floor(p.regenAcc); p.regenAcc -= h; p.hp = Math.min(p.st.maxHp, p.hp + h); } }
+      if (p.st.regen && p.hp < p.st.maxHp) { p.regenAcc += p.st.regen * this.D.regen * dt; if (p.regenAcc >= 1) { const h = Math.floor(p.regenAcc); p.regenAcc -= h; p.hp = Math.min(p.st.maxHp, p.hp + h); } }
       // orbitals
       if (p.st.orbit) {
         p.orbAng += dt * 3.2;
@@ -640,11 +680,22 @@
         else if (this.R.chance(0.3)) this.addPick('potion', cx, cy);
       }
       // heal a bit on clear, a small co-op kindness
-      const heal = HD.BOSS_RUSH ? 0.2 : 0.06;
+      const heal = HD.BOSS_RUSH ? this.D.heal : 0.06;
       for (const p of this.players) if (!p.downed) p.hp = Math.min(p.st.maxHp, p.hp + Math.ceil(p.st.maxHp * heal));
     }
 
     target(e) {
+      // co-op: a boss doesn't just chase the closest player, it picks someone and switches every few seconds
+      if (e.fightT !== undefined && this.players.length > 1) {
+        const alive = this.alive(); if (!alive.length) return null;
+        let cur = alive.find(p => p.id === e.tgtId);
+        if (!cur || e.fightT >= e.tgtT) {
+          const others = alive.filter(p => p !== cur);
+          cur = others.length ? others[Math.floor(this.R() * others.length)] : alive[0];
+          e.tgtId = cur.id; e.tgtT = e.fightT + 3.5 + this.R() * 2;
+        }
+        return cur;
+      }
       let best = null, bd = Infinity;
       for (const p of this.players) { if (p.downed) continue; const d = HD.dist2(p.x, p.y, e.x, e.y); if (d < bd) { bd = d; best = p; } }
       return best;
@@ -659,6 +710,7 @@
       const slow = e.slowT > 0 ? 0.55 : 1;
       const kd = Math.min(1, dt * 8); e.kx -= e.kx * kd; e.ky -= e.ky * kd;
       if (Math.abs(e.kx) + Math.abs(e.ky) > 1) HD.moveCircle(map, e, e.kx * dt, e.ky * dt, e.r);
+      if (e.fightT !== undefined) this.bossExtras(e, dt);
       if (e.stun > 0) { e.stun -= dt; return; }
       const tg = this.target(e);
       if (!tg) return;
@@ -1057,7 +1109,7 @@
           k.x += k.vx * dt; k.y += k.vy * dt;
           if (HD.hitsWall(this.map, k.x, k.y, 2)) { k.x -= k.vx * dt; k.y -= k.vy * dt; k.vx *= -0.4; k.vy *= -0.4; }
         } else if (k.k === 'potion') {
-          for (const p of this.players) if (!p.downed && p.hp < p.st.maxHp && HD.dist2(p.x, p.y, k.x, k.y) < 12 * 12) { k.dead = true; const h = Math.ceil(p.st.maxHp * 0.35); p.hp = Math.min(p.st.maxHp, p.hp + h); this.ev('tx', p.x | 0, (p.y - 18) | 0, '+' + h, '#8ce99a'); this.ev('pk', k.x | 0, k.y | 0, 4); break; }
+          for (const p of this.players) if (!p.downed && p.hp < p.st.maxHp && HD.dist2(p.x, p.y, k.x, k.y) < 12 * 12) { k.dead = true; const h = Math.ceil(p.st.maxHp * (k.heal || 0.35)); p.hp = Math.min(p.st.maxHp, p.hp + h); this.ev('tx', p.x | 0, (p.y - 18) | 0, '+' + h, '#8ce99a'); this.ev('pk', k.x | 0, k.y | 0, 4); break; }
         } else if (k.k === 'chest') {
           for (const p of this.players) if (!p.downed && HD.dist2(p.x, p.y, k.x, k.y) < 14 * 14) {
             k.k = 'chestOpen'; this.ev('pk', k.x | 0, k.y | 0, 5); this.ev('sh', 3, -1);
@@ -1136,7 +1188,7 @@
       const p = this.player(pid), sh = this.shop; if (!p || !sh || p.downed || !this.nearShop(p)) return;
       if (i === 3) {
         if (this.gold < sh.pp || p.hp >= p.st.maxHp) return;
-        this.gold -= sh.pp; const h = Math.ceil(p.st.maxHp * 0.5); p.hp = Math.min(p.st.maxHp, p.hp + h);
+        this.gold -= sh.pp; const h = Math.ceil(p.st.maxHp * this.D.shopHeal); p.hp = Math.min(p.st.maxHp, p.hp + h);
         this.ev('tx', p.x | 0, (p.y - 18) | 0, '+' + h, '#8ce99a'); this.ev('pk', p.x | 0, p.y | 0, 4); this.metaDirty = true; return;
       }
       if (!sh.items[i] || sh.sold[i] || this.gold < sh.pr[i]) return;
@@ -1182,7 +1234,7 @@
       let mx = b.cx - 5 * T, my = b.cy;
       for (const c of cands) { const x = b.cx + c[0] * T, y = b.cy + c[1] * T; if (!HD.hitsWall(this.map, x, y, 8)) { mx = x; my = y; break; } }
       const items = [HD.makeItem(R, tier, 'w'), HD.makeItem(R, tier, R.chance(0.5) ? 'b' : 'c'), HD.makeItem(R, Math.min(1, tier + 0.12), null, { minR: 1 })];
-      this.shop = { items, pr: items.map(it => HD.itemPrice(it, tier)), sold: [0, 0, 0], pp: Math.round(15 + 25 * tier) };
+      this.shop = { items, pr: items.map(it => HD.itemPrice(it, tier)), sold: [0, 0, 0], pp: Math.round((15 + 25 * tier) * this.D.shopMul) };
       this.addPick('shop', mx, my, { t: -1.2 });
       this.metaDirty = true;
     }
@@ -1204,7 +1256,7 @@
         (p.dashT > 0 ? 1 : 0) | (p.downed ? 2 : 0) | (p.inv > 0 || p.postInv > 0 ? 4 : 0) | (p.moving ? 8 : 0) | (p.chargeT > 0 ? 16 : 0) | (p.atkAnim > 0 ? 32 : 0) | (p.castAnim > 0 ? 64 : 0) | (p.slowT > 0 ? 128 : 0),
         p.dashCharges, p.lastSeq, Math.round(Math.max(0, p.skillT) * 10), Math.round(p.revive * 100), Math.round(p.orbAng * 100)]);
       const E = this.enemies.map(e => [e.id, e.ti, Math.round(e.x * 10), Math.round(e.y * 10), Math.max(0, Math.round(e.hp / e.maxHp * 100)),
-        (e.tele ? 1 : 0) | (e.elite ? 2 : 0) | (e.flash > 0 ? 4 : 0) | (e.burnT > 0 ? 8 : 0) | (e.slowT > 0 ? 16 : 0) | (e.stun > 0 ? 32 : 0) | (e.alt ? 64 : 0),
+        (e.tele ? 1 : 0) | (e.elite ? 2 : 0) | (e.flash > 0 ? 4 : 0) | (e.burnT > 0 ? 8 : 0) | (e.slowT > 0 ? 16 : 0) | (e.stun > 0 ? 32 : 0) | (e.alt ? 64 : 0) | (e.rage ? 128 : 0),
         Math.round((e.hop || 0) * 10), Math.round(e.dir * 100)]);
       const K = this.picks.map(k => { const a = [k.id, HD.PICK_KEYS.indexOf(k.k), Math.round(k.x * 10), Math.round(k.y * 10), k.k === 'relic' ? HD.RELIC_KEYS.indexOf(k.rel) : (k.used ? 1 : 0)]; if (k.k === 'item') a.push(k.item, k.owner); return a; });
       const H = this.hazards.map(h => [h.id, Math.round(h.x), Math.round(h.y), Math.round(h.r), h.kind, Math.ceil(h.t * 10)]);
@@ -1212,13 +1264,13 @@
       return {
         t: 's', tm: Math.round(this.time * 1000), P, E, K, H, rl,
         g: [this.xp, this.level, this.gold, this.kills, this.stairsOpen ? 1 : 0, this.gather, this.over ? 1 : 0, this.won ? 1 : 0, Math.round(this.runTime)],
-        B: this.boss ? [Math.max(0, Math.round(this.boss.hp)), Math.round(this.boss.maxHp), this.boss.ti] : null,
+        B: this.boss ? [Math.max(0, Math.round(this.boss.hp)), Math.round(this.boss.maxHp), this.boss.ti, this.boss.enrageAt ? Math.max(0, Math.ceil(this.boss.enrageAt - this.boss.fightT)) : -1, this.boss.rage || 0] : null,
       };
     }
     meta() {
       return {
         t: 'm', pl: this.players.map(p => ({ id: p.id, name: p.name, cls: p.cls, color: p.color, ups: p.ups, relics: p.relics, extraHp: p.extraHp, pending: p.pending, offers: p.offers, kills: p.kills || 0, dmg: p.dmgDone || 0, eq: p.eq, bag: p.bag })),
-        shop: this.shop,
+        shop: this.shop, dk: this.diffKey,
       };
     }
   }

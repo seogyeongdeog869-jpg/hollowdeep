@@ -238,3 +238,18 @@ em.eqv, .dCmp em.eqv { color: var(--muted); font-style: normal; }
 }
 #bag { align-items: flex-start; }
 #bag .panel { margin: auto 0; }
+
+/* v1.3 difficulty + tension */
+.diffRow { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 2px; }
+.chip.diff { border-color: var(--dc); color: var(--dc); font-weight: 700; min-width: 64px; }
+.chip.diff.on { background: var(--dc); color: #1a1020; border-color: var(--dc); }
+.chip.diff:disabled.on { opacity: 1; }
+.diffDesc { margin: 4px 0 10px; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.diffDesc small { font-size: 12px; opacity: .9; }
+.diffPill { border: 1px solid currentColor; font-weight: 700; }
+#bossRage { display: block; font-style: normal; font-size: 13px; color: #ffb3a7; letter-spacing: .5px; min-height: 0; margin-top: -2px; }
+#bossRage:empty { display: none; }
+#bossRage.hot { color: #ff4d4d; font-weight: 800; animation: ragePulse .6s ease-in-out infinite alternate; }
+.bossBar.rage .bar.boss i { background: linear-gradient(90deg, #ff2b2b, #ff8a3d); box-shadow: 0 0 10px #ff3b3b; }
+@keyframes ragePulse { from { opacity: .65; transform: scale(1); } to { opacity: 1; transform: scale(1.08); } }
+@media (max-width: 560px) { .chip.diff { min-width: 52px; padding: 5px 9px; } #bossRage { font-size: 11px; } }

@@ -35,9 +35,11 @@
   }, 1000);
   let world = null;
 
-  const prefs = { name: '', cls: 'knight' };
+  const prefs = { name: '', cls: 'knight', diff: 'normal' };
   try { Object.assign(prefs, JSON.parse(localStorage.getItem('hd-prefs') || '{}')); } catch (e) { /* storage unavailable */ }
   if (!prefs.name) prefs.name = '모험가' + (100 + Math.floor(Math.random() * 900));
+  if (!HD.DIFFS[prefs.diff]) prefs.diff = 'normal';
+  if (HD.DIFFS[params.get('diff')]) prefs.diff = params.get('diff');   // ?diff=easy|normal|hard|hell
   const savePrefs = () => { try { localStorage.setItem('hd-prefs', JSON.stringify(prefs)); } catch (e) { /* ignore */ } };
 
   const SNAP_DT = () => (S.net && S.net.kind === 'room') ? 1 / 12 : 1 / 20;
@@ -125,6 +127,7 @@
     cleanupNet();
     S.role = 'host'; S.started = false; S.players.clear(); S.peerToId.clear(); S.nextId = 0; S.outbox = [];
     S.sim = new HD.Sim((Math.random() * 4294967295) >>> 0);
+    S.sim.setDiff(prefs.diff);
     S.sim.onFloor = (floor, loop) => {
       S.sim.events.length = 0; S.outbox.length = 0;
       world.setFloor(S.sim.seed, floor, loop);
@@ -156,7 +159,7 @@
         renderLobby();
       });
   }
-  function lobbyMsg() { return { t: 'lobby', code: S.code, started: S.started, pl: [...S.players.values()].map(p => ({ id: p.id, name: p.name, cls: p.cls, color: p.color, local: !!p.local })) }; }
+  function lobbyMsg() { return { t: 'lobby', code: S.code, started: S.started, dk: S.sim ? S.sim.diffKey : 'normal', pl: [...S.players.values()].map(p => ({ id: p.id, name: p.name, cls: p.cls, color: p.color, local: !!p.local })) }; }
   function broadcastLobby() { if (S.net) S.net.broadcast(lobbyMsg()); }
   function hostOnData(peer, m) {
     if (!m || typeof m !== 'object') return;
@@ -253,6 +256,19 @@
       if (host && p.local && p.id !== 0) { const rm = document.createElement('button'); rm.className = 'chip rm'; rm.textContent = '빼기'; rm.onclick = () => { S.players.delete(p.id); S.sim.removePlayer(p.id); broadcastLobby(); renderLobby(); }; row.appendChild(rm); }
       list.appendChild(row);
     }
+    // difficulty: the host picks, everyone else sees the choice
+    const dk = host ? S.sim.diffKey : (S.lobby && S.lobby.dk) || 'normal';
+    const dRow = $('#diffRow'); dRow.innerHTML = '';
+    for (const k of HD.DIFF_KEYS) {
+      const D = HD.DIFFS[k], b = document.createElement('button');
+      b.className = 'chip diff' + (k === dk ? ' on' : ''); b.textContent = D.name; b.style.setProperty('--dc', D.col); b.disabled = !host;
+      b.onclick = () => { A.play('click'); S.sim.setDiff(k); prefs.diff = k; savePrefs(); broadcastLobby(); renderLobby(); };
+      dRow.appendChild(b);
+    }
+    const pn = pls.length, P = HD.partyScale(pn);
+    $('#diffDesc').innerHTML = `<b style="color:${HD.DIFFS[dk].col}">${HD.DIFFS[dk].name}</b> · ${esc(HD.DIFFS[dk].desc)}` +
+      (pn > 1 ? `<br><small>${pn}명이라 보스 체력 ×${P.hp.toFixed(1)}, 탄막 +${Math.round((P.dn - 1) * 100)}%, 쉬는 틈 -${Math.round((1 - P.rest) * 100)}%, 보스가 번갈아 노리고 다른 사람에게도 쏴요</small>` : '<br><small>혼자 할 때 기준이에요. 사람이 늘수록 보스도 강해져요.</small>');
+    $('#diffWho').textContent = host ? '방장이 골라요' : '방장이 고른 난이도';
     $('#lobbyHostBtns').classList.toggle('hidden', !host);
     $('#btnAddKb2').disabled = !host || [...S.players.values()].some(p => p.dev && p.dev.kind === 'kb2') || pls.length >= 4;
     $('#lobbyCount').textContent = `${pls.length} / 4명`;
@@ -376,6 +392,8 @@
   function fmtTime(s) { s = Math.floor(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
   function updateHud() {
     const w = world; if (!w || !w.map) return;
+    const dkey = w.dk || (S.sim && S.sim.diffKey) || 'normal', DD = HD.DIFFS[dkey];
+    const hd = $('#hDiff'); if (hd.dataset.k !== dkey) { hd.dataset.k = dkey; hd.textContent = DD.name; hd.style.color = DD.col; hd.style.borderColor = DD.col; }
     $('#hFloor').textContent = (w.loop ? `심연 ${w.loop + 1}회차 · ` : '') + (HD.BOSS_RUSH ? `보스 ${((w.floor - 1) % HD.BOSS_COUNT) + 1}/${HD.BOSS_COUNT}` : `${w.floor}층`);
     const need = HD.xpNeed(w.level);
     $('#hLevel').textContent = 'Lv ' + w.level;
@@ -403,7 +421,17 @@
     const mates = [...w.players.values()].filter(p => ids.indexOf(p.id) < 0);
     $('#hMates').innerHTML = mates.map(p => { const pm = w.meta.get(p.id); if (!pm) return ''; const pc = HD.PCOLORS[pm.color % 4]; const f = p.downed ? 0 : HD.clamp(p.hp / pm.st.maxHp, 0, 1); return `<div class="mate"><b style="color:${pc.c}">${esc(pm.name)}</b><div class="bar"><i style="width:${f * 100}%"></i></div>${p.downed ? '<small>쓰러짐 · 옆에 서서 살려 주세요</small>' : ''}</div>`; }).join('');
     // boss
-    if (w.boss) { show('#bossBar', true); $('#bossName').textContent = HD.ENEMIES[HD.ENEMY_KEYS[w.boss[2]]].name; $('#bossHp').style.width = HD.clamp(w.boss[0] / w.boss[1], 0, 1) * 100 + '%'; } else show('#bossBar', false);
+    if (w.boss) {
+      show('#bossBar', true); $('#bossName').textContent = HD.ENEMIES[HD.ENEMY_KEYS[w.boss[2]]].name; $('#bossHp').style.width = HD.clamp(w.boss[0] / w.boss[1], 0, 1) * 100 + '%';
+      const left = w.boss[3], rage = w.boss[4] || 0, br = $('#bossRage');
+      br.textContent = rage ? `분노 ${rage}단계` : left >= 0 ? `분노까지 ${fmtTime(left)}` : '';
+      br.classList.toggle('hot', !!rage || (left >= 0 && left <= 15)); $('#bossBar').classList.toggle('rage', !!rage);
+    } else show('#bossBar', false);
+    R.raged = w.boss ? (w.boss[4] || 0) : 0;
+    // low health: red pulse on screen + heartbeat
+    let lowF = 1;
+    for (const id of ids) { const p = w.players.get(id), pm = w.meta.get(id); if (p && pm && !p.downed) lowF = Math.min(lowF, HD.clamp(p.hp / pm.st.maxHp, 0, 1)); }
+    R.lowHp = lowF; A.heartbeat(w.boss || w.rlKey ? lowF : 1);
     // hints
     let hint = '';
     if (w.stairsOpen) { const alive = [...w.players.values()].filter(p => !p.downed).length; hint = w.players.size > 1 ? `계단이 열렸어요! 모두 계단 위에 모이면 내려가요 (${w.gather}/${alive})` : '계단이 열렸어요! 계단 위에 서면 내려가요'; }
@@ -412,7 +440,7 @@
     $('#hHint').textContent = hint; $('#hHint').classList.toggle('hidden', !hint);
     $('#btnInvite').classList.toggle('hidden', !(S.role === 'host' && S.netOk));
     $('#pausedTag').classList.add('hidden'); // pause reason is shown inside the card panel
-    A.setMode(w.boss ? 'boss' : w.rlKey ? 'fight' : 'calm');
+    A.setMode(w.boss ? (w.boss[4] ? 'rage' : w.boss[0] < w.boss[1] * 0.5 ? 'boss2' : 'boss') : w.rlKey ? 'fight' : 'calm');
   }
   function updateCards() {
     const w = world; const ids = R.focus;
@@ -442,7 +470,7 @@
     if (!S.overShownAt) { S.overShownAt = performance.now(); return; }
     if (performance.now() - S.overShownAt < 1500 || !$('#over').classList.contains('hidden')) return;
     const rows = [...w.meta.values()].map(pm => { const pc = HD.PCOLORS[pm.color % 4]; const ups = Object.entries(pm.ups).map(([k, v]) => HD.UPGRADES[k].name + (v > 1 ? '×' + v : '')).join(', ') || '-'; const rel = pm.relics.map(r => HD.RELICS[r].name).join(', ') || '-'; return `<tr><td style="color:${pc.c}">${esc(pm.name)}</td><td>${HD.CLASSES[pm.cls].name}</td><td>${pm.kills || 0}</td><td>${Math.round(pm.dmg || 0)}</td><td class="small">${esc(ups)}</td><td class="small">${esc(rel)}</td><td class="small">${gearTxt(pm)}</td></tr>`; }).join('');
-    $('#overStats').innerHTML = `<div class="sumRow"><div><b>${(w.loop ? `심연 ${w.loop + 1}회차 ` : '') + (HD.BOSS_RUSH ? `보스 ${((w.floor - 1) % HD.BOSS_COUNT) + 1}/${HD.BOSS_COUNT}` : w.floor + '층')}</b><small>도달</small></div><div><b>Lv ${w.level}</b><small>팀 레벨</small></div><div><b>${w.kills}</b><small>처치</small></div><div><b>${w.gold}</b><small>골드</small></div><div><b>${fmtTime(w.runTime)}</b><small>시간</small></div></div><table><thead><tr><th>이름</th><th>직업</th><th>처치</th><th>피해량</th><th>강화</th><th>유물</th><th>장비</th></tr></thead><tbody>${rows}</tbody></table>`;
+    $('#overStats').innerHTML = `<div class="sumRow"><div><b>${(w.loop ? `심연 ${w.loop + 1}회차 ` : '') + (HD.BOSS_RUSH ? `보스 ${((w.floor - 1) % HD.BOSS_COUNT) + 1}/${HD.BOSS_COUNT}` : w.floor + '층')}</b><small>도달</small></div><div><b>Lv ${w.level}</b><small>팀 레벨</small></div><div><b>${w.kills}</b><small>처치</small></div><div><b>${w.gold}</b><small>골드</small></div><div><b>${fmtTime(w.runTime)}</b><small>시간</small></div><div><b style="color:${HD.DIFFS[w.dk || (S.sim && S.sim.diffKey) || 'normal'].col}">${HD.DIFFS[w.dk || (S.sim && S.sim.diffKey) || 'normal'].name}</b><small>난이도</small></div></div><table><thead><tr><th>이름</th><th>직업</th><th>처치</th><th>피해량</th><th>강화</th><th>유물</th><th>장비</th></tr></thead><tbody>${rows}</tbody></table>`;
     $('#btnRetry').classList.toggle('hidden', S.role !== 'host');
     $('#overWait').classList.toggle('hidden', S.role === 'host');
     show('#over', true);

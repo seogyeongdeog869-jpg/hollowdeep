@@ -28,12 +28,12 @@
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.2, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g); g.connect(bus || sfxBus); o.start(t); o.stop(t + dur + 0.02);
   }
-  function noise(dur, vol, freq, q, when, type) {
+  function noise(dur, vol, freq, q, when, type, bus) {
     if (!ac) return; const t = ac.currentTime + (when || 0);
     const s = ac.createBufferSource(); s.buffer = noiseBuf; s.playbackRate.value = 0.5 + Math.random();
     const f = ac.createBiquadFilter(); f.type = type || 'bandpass'; f.frequency.value = freq || 1200; f.Q.value = q || 1;
     const g = ac.createGain(); g.gain.setValueAtTime(vol || 0.2, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    s.connect(f); f.connect(g); g.connect(sfxBus); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
+    s.connect(f); f.connect(g); g.connect(bus || sfxBus); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
   }
   function limit(name, gap) { const now = performance.now(); if (lastPlay[name] && now - lastPlay[name] < gap) return false; lastPlay[name] = now; return true; }
 
@@ -75,25 +75,29 @@
     beam() { if (!limit('beam', 120)) return; noise(0.35, 0.22, 2600, 0.8, 0, 'bandpass'); tone(160, 0.35, 'sawtooth', 0.1, 120); },
     loot() { [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.22, 'triangle', 0.07, 0, i * 0.06)); tone(2093, 0.3, 'sine', 0.03, 0, 0.24); },
     equip() { noise(0.08, 0.15, 3200, 2, 0, 'bandpass'); tone(523, 0.08, 'square', 0.05, 0); tone(784, 0.12, 'square', 0.05, 0, 0.07); },
+    heart() { tone(55, 0.14, 'sine', 0.35, 38); tone(52, 0.12, 'sine', 0.25, 36, 0.16); },
+    bigHit() { noise(0.3, 0.35, 300, 0.7, 0, 'lowpass'); tone(110, 0.3, 'square', 0.12, 45); tone(70, 0.4, 'sine', 0.25, 30); },
+    rage() { noise(1.2, 0.32, 260, 0.9, 0, 'lowpass'); tone(82, 1.2, 'sawtooth', 0.16, 41); tone(123, 1.0, 'sawtooth', 0.08, 62, 0.1); [330, 311, 294].forEach((f, i) => tone(f, 0.25, 'square', 0.05, 0, 0.2 + i * 0.18)); },
+    echo() { if (!limit('echo', 200)) return; tone(520, 0.12, 'triangle', 0.05, 260); },
     buy() { [1568, 2093, 2637].forEach((f, i) => tone(f, 0.08, 'square', 0.04, 0, i * 0.05)); },
   };
 
   /* ---- little generative music: drone + slow arpeggio in a minor mode ---- */
-  let musTimer = null, step = 0, musMode = 'calm';
+  let musTimer = null, step = 0, musMode = 'calm', hbT = 0;
   const SCALE = [0, 2, 3, 5, 7, 8, 10];
   function startMusic() {
     if (musTimer) return;
     const base = 110;
     musTimer = setInterval(() => {
       if (!ac || !st.music) return;
-      const tense = musMode === 'fight' || musMode === 'boss';
+      const tense = musMode !== 'calm', hot = musMode === 'boss2' || musMode === 'rage', rage = musMode === 'rage';
       const beat = step % 16;
       if (beat === 0) { // drone chord
         const root = [0, -4, -2, -5][Math.floor(step / 16) % 4];
         const f = base * Math.pow(2, root / 12);
         for (const m of [1, 1.5, 2]) {
           const o = ac.createOscillator(), g = ac.createGain(), fl = ac.createBiquadFilter();
-          o.type = 'sawtooth'; o.frequency.value = f * m * (musMode === 'boss' ? 0.5 : 1); fl.type = 'lowpass'; fl.frequency.value = tense ? 900 : 500;
+          o.type = 'sawtooth'; o.frequency.value = f * m * (musMode === 'fight' || musMode === 'calm' ? 1 : 0.5) * (rage ? Math.pow(2, 1 / 12) : 1); fl.type = 'lowpass'; fl.frequency.value = rage ? 1800 : hot ? 1300 : tense ? 900 : 500;
           const t = ac.currentTime; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06, t + 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + 4.2);
           o.connect(fl); fl.connect(g); g.connect(musBus); o.start(t); o.stop(t + 4.3);
         }
@@ -101,9 +105,10 @@
       const every = tense ? 1 : 2;
       if (beat % every === 0) {
         const deg = SCALE[(step * 3 + Math.floor(step / 7)) % SCALE.length] + (beat % 8 === 0 ? 12 : 0);
-        tone(base * 2 * Math.pow(2, deg / 12), tense ? 0.18 : 0.4, 'triangle', tense ? 0.05 : 0.04, 0, 0, musBus);
+        tone(base * 2 * Math.pow(2, deg / 12) * (hot && beat % 4 === 2 ? 2 : 1), tense ? 0.18 : 0.4, rage ? 'sawtooth' : 'triangle', tense ? 0.05 : 0.04, 0, 0, musBus);
       }
-      if (tense && beat % 4 === 0) { const t = ac.currentTime; const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.15); g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2); o.connect(g); g.connect(musBus); o.start(t); o.stop(t + 0.22); }
+      if (hot && beat % 2 === 1) noise(0.04, rage ? 0.09 : 0.06, 7000, 1, 0, 'highpass', musBus);   // hi-hat: phase 2 and rage get busier
+      if (tense && beat % (rage ? 1 : hot ? 2 : 4) === 0) { const t = ac.currentTime; const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.15); g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2); o.connect(g); g.connect(musBus); o.start(t); o.stop(t + 0.22); }
       step++;
     }, 250);
   }
@@ -112,6 +117,12 @@
     init, st,
     play(n) { if (ac && st.sfx && SFX[n]) SFX[n](); },
     setMode(m) { musMode = m; },
+    // heartbeat while a local player is low on health; f = lowest health fraction (1 = full)
+    heartbeat(f) {
+      if (!ac || !st.sfx || f >= 0.35 || f <= 0) { hbT = 0; return; }
+      const now = ac.currentTime; if (now < hbT) return;
+      SFX.heart(); hbT = now + 0.45 + 1.6 * f;
+    },
     toggleSfx() { st.sfx = !st.sfx; if (sfxBus) sfxBus.gain.value = st.sfx ? 0.55 : 0; save(); return st.sfx; },
     toggleMusic() { st.music = !st.music; if (musBus) musBus.gain.value = st.music ? 0.22 : 0; save(); return st.music; },
     // map simulation events to sounds. local = set of local player ids
@@ -127,7 +138,7 @@
         case 'bf': P('beam'); break;
         case 'gi': if (!local || local.has(e[1])) P('loot'); break;
         case 'lv': P('level'); break;
-        case 'sn': if (e[1] === 'dash') P('dash'); else if (e[1] === 'charge') P('charge'); else if (e[1] === 'boom') P('boom'); else if (e[1] === 'equip') P('equip'); else if (e[1] === 'tp') P('tp'); break;
+        case 'sn': if (e[1] === 'dash') P('dash'); else if (e[1] === 'charge') P('charge'); else if (e[1] === 'boom') P('boom'); else if (e[1] === 'equip') P('equip'); else if (e[1] === 'tp') P('tp'); else if (e[1] === 'echo') P('echo'); break;
         case 'nv': P('nova'); break;
         case 'bm': P('boom'); break;
         case 'lt': P('zap'); break;
@@ -135,6 +146,8 @@
         case 'st': P('stairs'); break;
         case 'bn': P('banner'); break;
         case 'bs': P('bossRoar'); break;
+        case 'ph': if (e[2] && (!local || local.has(e[1]))) P('bigHit'); break;
+        case 'rg': P('rage'); break;
         case 'sp': P('summon'); break;
         case 'tp': P('tp'); break;
         case 'dn': P('down'); break;

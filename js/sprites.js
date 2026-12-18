@@ -322,6 +322,9 @@
     tomb() { return build(['..kkkk..', '.kggggk.', 'kgGGGGgk', 'kgGkkGgk', 'kgGGGGgk', 'kgGkkGgk', 'kgggggGk', 'kkkkkkkk']); },
   };
 
+  // shared with bossart.js, which adds the newer bosses, weapons and item icons
+  HD._spr = { DRAW, ICONS, mk, disc, ell, outline, build, PAL, shade, silhouette, flipped };
+
   /* ---------- tiles (per biome) ---------- */
   HD.buildTiles = function (biome, seed) {
     const R = HD.rng(seed || 7);

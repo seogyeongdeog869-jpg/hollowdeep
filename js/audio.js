@@ -71,6 +71,11 @@
     click() { tone(880, 0.04, 'square', 0.04); },
     join() { tone(660, 0.1, 'sine', 0.08); tone(990, 0.15, 'sine', 0.08, 0, 0.08); },
     warn() { if (!limit('warn', 150)) return; tone(440, 0.12, 'square', 0.04, 0); },
+    beamWarn() { if (!limit('beamWarn', 200)) return; tone(220, 0.5, 'sawtooth', 0.035, 330); tone(223, 0.5, 'sine', 0.05, 333); },
+    beam() { if (!limit('beam', 120)) return; noise(0.35, 0.22, 2600, 0.8, 0, 'bandpass'); tone(160, 0.35, 'sawtooth', 0.1, 120); },
+    loot() { [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.22, 'triangle', 0.07, 0, i * 0.06)); tone(2093, 0.3, 'sine', 0.03, 0, 0.24); },
+    equip() { noise(0.08, 0.15, 3200, 2, 0, 'bandpass'); tone(523, 0.08, 'square', 0.05, 0); tone(784, 0.12, 'square', 0.05, 0, 0.07); },
+    buy() { [1568, 2093, 2637].forEach((f, i) => tone(f, 0.08, 'square', 0.04, 0, i * 0.05)); },
   };
 
   /* ---- little generative music: drone + slow arpeggio in a minor mode ---- */
@@ -117,9 +122,12 @@
         case 'sl': P('swing'); break;
         case 'd': if (e[5]) P('hurt'); else P(e[4] ? 'crit' : 'hit'); break;
         case 'k': P(HD.ENEMIES[HD.ENEMY_KEYS[e[3]]].boss ? 'boom' : 'kill'); break;
-        case 'pk': P(['gem', 'gem', 'gem', 'coin', 'heal', 'chest', 'relic'][e[3]] || 'gem'); break;
+        case 'pk': P(['gem', 'gem', 'gem', 'coin', 'heal', 'chest', 'relic', 'chest', 'heal', 'equip', 'buy'][e[3]] || 'gem'); break;
+        case 'bw': P('beamWarn'); break;
+        case 'bf': P('beam'); break;
+        case 'gi': if (!local || local.has(e[1])) P('loot'); break;
         case 'lv': P('level'); break;
-        case 'sn': if (e[1] === 'dash') P('dash'); else if (e[1] === 'charge') P('charge'); else if (e[1] === 'boom') P('boom'); break;
+        case 'sn': if (e[1] === 'dash') P('dash'); else if (e[1] === 'charge') P('charge'); else if (e[1] === 'boom') P('boom'); else if (e[1] === 'equip') P('equip'); else if (e[1] === 'tp') P('tp'); break;
         case 'nv': P('nova'); break;
         case 'bm': P('boom'); break;
         case 'lt': P('zap'); break;

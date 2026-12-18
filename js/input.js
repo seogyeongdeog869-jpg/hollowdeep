@@ -43,7 +43,8 @@
       const skill = mouse.r || keys.has('KeyE') || keys.has('KeyQ') || keys.has('KeyK');
       const dash = take('Space') || take('ShiftLeft') || take('KeyL');
       let card = -1; if (take('Digit1')) card = 0; else if (take('Digit2')) card = 1; else if (take('Digit3')) card = 2;
-      return { mx, my, a, aimed, fire, skill, dash, card, auto: keys.has('KeyJ') && !mouse.l };
+      const bag = take('KeyI') || take('Tab');
+      return { mx, my, a, aimed, fire, skill, dash, card, bag, auto: keys.has('KeyJ') && !mouse.l };
     }
   }
   class KB2 {
@@ -58,7 +59,8 @@
       const skill = keys.has('Slash') || keys.has('NumpadDecimal');
       const dash = take('ShiftRight') || take('NumpadEnter') || take('Enter');
       let card = -1; if (take('Digit7') || take('Numpad7')) card = 0; else if (take('Digit8') || take('Numpad8')) card = 1; else if (take('Digit9') || take('Numpad9')) card = 2;
-      return { mx, my, a: this.lastA, aimed: false, fire, skill, dash, card, auto: true };
+      const bag = take('Backslash') || take('NumpadAdd');
+      return { mx, my, a: this.lastA, aimed: false, fire, skill, dash, card, bag, auto: true };
     }
   }
   class Pad {
@@ -80,10 +82,13 @@
       if (btn(7) || btn(5) && false) out.fire = true;
       if (btn(7)) out.fire = true;
       out.skill = btn(2) || btn(4) || btn(6);
-      out.dash = edge(0) || edge(5);
-      if (edge(14)) out.card = 0; else if (edge(12) || edge(13)) out.card = 1; else if (edge(15)) out.card = 2;
-      else if (edge(3)) out.card = 1;
+      const eA = edge(0), eB = edge(1), eX = edge(2), eY = edge(3), eL = edge(14), eR = edge(15), eU = edge(12), eD = edge(13);
+      out.dash = eA || edge(5);
+      if (eL) out.card = 0; else if (eU || eD) out.card = 1; else if (eR) out.card = 2;
+      else if (eY) out.card = 1;
       out.start = edge(9);
+      out.bag = edge(8);
+      out.nav = { l: eL, r: eR, u: eU, d: eD, a: eA, b: eB, x: eX };
       return out;
     }
   }

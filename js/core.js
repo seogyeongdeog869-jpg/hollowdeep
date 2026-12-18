@@ -2,7 +2,7 @@
 'use strict';
 var HD = window.HD = window.HD || {};
 
-HD.VERSION = '1.1.0';
+HD.VERSION = '1.2.0';
 HD.BOSS_RUSH = true;  // every floor is a single boss arena, no regular monsters
 HD.T = 16;            // tile size in pixels
 HD.WALL_H = 12;       // how tall walls look in the 3/4 view
@@ -14,6 +14,9 @@ HD.lerp = (a, b, t) => a + (b - a) * t;
 HD.dist2 = (ax, ay, bx, by) => { const dx = ax - bx, dy = ay - by; return dx * dx + dy * dy; };
 HD.dist = (ax, ay, bx, by) => Math.sqrt(HD.dist2(ax, ay, bx, by));
 HD.angDiff = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
+/* closest point on segment a-b to p, and the distance to it */
+HD.segClosest = (px, py, ax, ay, bx, by) => { const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy; let t = l2 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; return [ax + dx * t, ay + dy * t]; };
+HD.segDist = (px, py, ax, ay, bx, by) => { const c = HD.segClosest(px, py, ax, ay, bx, by); return Math.hypot(px - c[0], py - c[1]); };
 HD.norm = (x, y) => { const l = Math.hypot(x, y); return l > 1e-6 ? [x / l, y / l] : [0, 0]; };
 
 /* xorshift32 — deterministic so every peer builds the same dungeon from a seed */
@@ -56,7 +59,8 @@ HD.CLASSES = {
 HD.CLASS_KEYS = ['knight', 'ranger', 'mage'];
 
 /* ---------- enemies ---------- */
-HD.ENEMY_KEYS = ['slime', 'slimeS', 'bat', 'skel', 'brute', 'cult', 'boneLord', 'abyssEye', 'slimeKing', 'warlord', 'wraithQueen', 'emberGolem'];
+HD.ENEMY_KEYS = ['slime', 'slimeS', 'bat', 'skel', 'brute', 'cult', 'boneLord', 'abyssEye', 'slimeKing', 'warlord', 'wraithQueen', 'emberGolem',
+  'sporeLord', 'stoneTurtle', 'batQueen', 'spiderQueen', 'frostWitch', 'clockKnight', 'swampHydra', 'shadowAssassin', 'stormSpirit', 'bloodKnight', 'crystalGiant', 'lichKing', 'abyssDragon', 'chronomancer'];
 HD.ENEMIES = {
   slime:  { name: '슬라임',     hp: 22, spd: 36, r: 6, dmg: 8,  xp: 2, ai: 'hop' },
   slimeS: { name: '꼬마 슬라임', hp: 8,  spd: 48, r: 4, dmg: 5,  xp: 1, ai: 'hop' },
@@ -70,6 +74,20 @@ HD.ENEMIES = {
   warlord:     { name: '고블린 전쟁족장', title: '세 번 돌진하는 자',  hp: 1300, spd: 46, r: 12, dmg: 19, xp: 42, ai: 'warlord', boss: true },
   wraithQueen: { name: '망령 여왕',      title: '사라졌다 나타나는 자', hp: 1800, spd: 36, r: 12, dmg: 19, xp: 50, ai: 'wraithQueen', boss: true },
   emberGolem:  { name: '화염 골렘',      title: '불타는 거인',        hp: 2200, spd: 26, r: 15, dmg: 22, xp: 56, ai: 'emberGolem', boss: true },
+  sporeLord:      { name: '포자 군주',     title: '버섯숲의 주인',        hp: 1, spd: 30, r: 13, dmg: 1, xp: 40, ai: 'sporeLord', boss: true },
+  stoneTurtle:    { name: '바위 거북',     title: '구르는 등껍질',        hp: 1, spd: 24, r: 15, dmg: 1, xp: 40, ai: 'stoneTurtle', boss: true },
+  batQueen:       { name: '박쥐 여왕',     title: '어둠의 날개',          hp: 1, spd: 50, r: 11, dmg: 1, xp: 40, ai: 'batQueen', boss: true },
+  spiderQueen:    { name: '독거미 여왕',   title: '거미줄 둥지의 어미',   hp: 1, spd: 44, r: 13, dmg: 1, xp: 40, ai: 'spiderQueen', boss: true },
+  frostWitch:     { name: '서리 마녀',     title: '얼어붙은 숨결',        hp: 1, spd: 34, r: 11, dmg: 1, xp: 40, ai: 'frostWitch', boss: true },
+  clockKnight:    { name: '태엽 기사',     title: '멈추지 않는 톱니',     hp: 1, spd: 40, r: 12, dmg: 1, xp: 40, ai: 'clockKnight', boss: true },
+  swampHydra:     { name: '늪지 히드라',   title: '세 머리의 괴물',       hp: 1, spd: 16, r: 16, dmg: 1, xp: 40, ai: 'swampHydra', boss: true },
+  shadowAssassin: { name: '그림자 암살자', title: '보이지 않는 칼날',     hp: 1, spd: 60, r: 10, dmg: 1, xp: 40, ai: 'shadowAssassin', boss: true },
+  stormSpirit:    { name: '폭풍 정령',     title: '번개를 부르는 자',     hp: 1, spd: 40, r: 12, dmg: 1, xp: 40, ai: 'stormSpirit', boss: true },
+  bloodKnight:    { name: '피의 기사',     title: '붉은 초승달',          hp: 1, spd: 48, r: 12, dmg: 1, xp: 40, ai: 'bloodKnight', boss: true },
+  crystalGiant:   { name: '수정 거인',     title: '빛을 쪼개는 자',       hp: 1, spd: 22, r: 15, dmg: 1, xp: 40, ai: 'crystalGiant', boss: true },
+  lichKing:       { name: '리치 왕',       title: '죽음을 다스리는 자',   hp: 1, spd: 32, r: 12, dmg: 1, xp: 40, ai: 'lichKing', boss: true },
+  abyssDragon:    { name: '심연룡',        title: '검은 불꽃의 날개',     hp: 1, spd: 36, r: 16, dmg: 1, xp: 40, ai: 'abyssDragon', boss: true },
+  chronomancer:   { name: '시간 술사',     title: '되감기는 시계',        hp: 1, spd: 34, r: 11, dmg: 1, xp: 40, ai: 'chronomancer', boss: true },
 };
 
 /* projectile kinds: [name, radius, light color or null] */
@@ -86,42 +104,67 @@ HD.PROJ = [
   ['rock', 4, '#ffb057'],     // 9 warlord rock / bomb shard
   ['wisp', 4, '#b9a3ff'],     // 10 wraith queen wisp
   ['fire', 5, '#ff7a2f'],     // 11 ember golem fireball
+  ['spore', 4, '#d8f57a'],    // 12 spore lord puff
+  ['venom', 4, '#a6ff4d'],    // 13 spider venom
+  ['ice', 4, '#a5f3ff'],      // 14 frost shard (slows)
+  ['gear', 5, '#ffd166'],     // 15 clock knight gear
+  ['acid', 5, '#9ef01a'],     // 16 hydra acid
+  ['shuriken', 4, '#cfd8ff'], // 17 assassin star
+  ['spark', 4, '#9be7ff'],    // 18 storm spark (slows)
+  ['crescent', 6, '#ff3b5c'], // 19 blood crescent
+  ['crystal', 5, '#e2b6ff'],  // 20 crystal shard (splits)
+  ['soul', 4, '#7cf5c8'],     // 21 lich soul
+  ['dfire', 5, '#ff9f1c'],    // 22 dragon fire
+  ['time', 4, '#ffe9a8'],     // 23 time mote
+  ['water', 5, '#4dabf7'],    // 24 hydra water
+  ['pbolt', 3, null],         // 25 crossbow bolt (player)
+  ['tomem', 3, '#c9a7ff'],    // 26 tome missile (player)
 ];
-/* boss rush order: floor 1..6 of every loop */
-HD.BOSS_ORDER = ['slimeKing', 'warlord', 'boneLord', 'wraithQueen', 'emberGolem', 'abyssEye'];
+/* boss rush order: floor 1..20 of every loop. early bosses are gentle, later ones get denser and faster */
+HD.BOSS_ORDER = ['slimeKing', 'sporeLord', 'warlord', 'stoneTurtle', 'batQueen', 'boneLord', 'spiderQueen', 'frostWitch', 'wraithQueen', 'clockKnight',
+  'emberGolem', 'swampHydra', 'shadowAssassin', 'stormSpirit', 'bloodKnight', 'crystalGiant', 'lichKing', 'abyssDragon', 'chronomancer', 'abyssEye'];
+HD.BOSS_COUNT = HD.BOSS_ORDER.length;
+/* health and damage follow one smooth curve over the 20 bosses */
+HD.BOSS_ORDER.forEach((k, i) => {
+  const d = HD.ENEMIES[k];
+  d.hp = Math.round(Math.round(1250 * Math.pow(1.15, i) * (1 + 0.06 * i) / 10) * 10 * (k === 'abyssEye' ? 1.15 : 1));
+  d.dmg = Math.round((8 + 46 * Math.pow(i / 19, 1.3)) * 10) / 10;
+  d.xp = Math.round(30 + i * 4);
+  d.order = i;
+});
 HD.bossFor = floor => HD.BOSS_ORDER[(floor - 1) % HD.BOSS_ORDER.length];
 
 /* ---------- upgrades (level up cards) ---------- */
-// icon: [shape, color] drawn procedurally. only: class restriction. max: stack limit.
+// icon: [shape, color] drawn procedurally. only: class restriction. fam: weapon family restriction. max: stack limit.
 HD.UPGRADES = {
   dmg:    { name: '날카로운 날',   desc: '공격 피해 +20%',              icon: ['blade', '#ff6b6b'], max: 8 },
   aspd:   { name: '빠른 손놀림',   desc: '공격 속도 +15%',              icon: ['bolt', '#ffd166'], max: 6 },
-  multi:  { name: '분열',         desc: '투사체 +1 (기사: 베기 범위 +30%)', icon: ['split', '#8ce99a'], max: 4 },
+  multi:  { name: '분열',         desc: '투사체 +1 (근접 무기: 범위 +30%, 번개: 연쇄 +1)', icon: ['split', '#8ce99a'], max: 4 },
   hp:     { name: '강인함',       desc: '최대 체력 +25, 체력 전부 회복',  icon: ['heart', '#ff8fa3'], max: 8 },
   spd:    { name: '가벼운 발',     desc: '이동 속도 +10%',              icon: ['boot', '#74c0fc'], max: 4 },
   crit:   { name: '약점 포착',     desc: '치명타 확률 +10%',            icon: ['eye', '#ffa94d'], max: 5 },
   critd:  { name: '처형자',       desc: '치명타 피해 +50%',            icon: ['skull', '#e599f7'], max: 4 },
-  pierce: { name: '관통',         desc: '투사체가 적 1명을 더 뚫어요',    icon: ['arrow', '#a5d8ff'], max: 3, only: ['ranger', 'mage'] },
-  cleave: { name: '대검',         desc: '베기 범위 +20%, 피해 +10%',    icon: ['blade', '#ffe066'], max: 3, only: ['knight'] },
+  pierce: { name: '관통',         desc: '투사체가 적 1명을 더 뚫어요',    icon: ['arrow', '#a5d8ff'], max: 3, fam: ['bow', 'magic'] },
+  cleave: { name: '대검',         desc: '근접 무기 범위 +20%, 피해 +10%', icon: ['blade', '#ffe066'], max: 3, fam: ['blade'] },
   cd:     { name: '집중',         desc: '스킬 재사용 시간 -18%',        icon: ['clock', '#91a7ff'], max: 4 },
-  regen:  { name: '재생',         desc: '초당 체력 0.7 회복',           icon: ['leaf', '#69db7c'], max: 4 },
-  vamp:   { name: '흡혈',         desc: '적 처치 시 체력 2 회복',        icon: ['drop', '#fa5252'], max: 4 },
+  regen:  { name: '재생',         desc: '초당 체력 0.35 회복',           icon: ['leaf', '#69db7c'], max: 4 },
+  vamp:   { name: '흡혈',         desc: '입힌 피해의 1%만큼 회복 (흡혈은 합쳐서 초당 최대 2)',        icon: ['drop', '#fa5252'], max: 4 },
   burn:   { name: '화염 부여',     desc: '공격이 적을 3초간 불태워요',    icon: ['flame', '#ff922b'], max: 3 },
   orbit:  { name: '수호 구체',     desc: '주위를 도는 구체 +1',          icon: ['orb', '#ffd43b'], max: 4 },
   dash:   { name: '그림자 걸음',   desc: '대시 충전 +1',                icon: ['wing', '#b197fc'], max: 2 },
   magnet: { name: '탐욕',         desc: '줍는 범위 +40%, 골드 +20%',    icon: ['coin', '#fcc419'], max: 3 },
   thorns: { name: '가시 갑옷',     desc: '받는 피해 -8%, 맞으면 주변에 피해', icon: ['shield', '#adb5bd'], max: 3 },
   volley: { name: '속사',         desc: '화살비 화살 +4',               icon: ['arrow', '#ffd8a8'], max: 3, only: ['ranger'] },
-  blast:  { name: '연쇄 폭발',     desc: '마력탄 폭발 범위 +40%',        icon: ['split', '#99e9f2'], max: 3, only: ['mage'] },
+  blast:  { name: '연쇄 폭발',     desc: '마력 지팡이 폭발 범위 +40%, 마법 무기 피해 +8%', icon: ['split', '#99e9f2'], max: 3, fam: ['magic'] },
   bulwark:{ name: '철벽',         desc: '방패 돌진 거리 +30%, 돌진 후 1초 무적', icon: ['shield', '#ffe066'], max: 2, only: ['knight'] },
 };
 HD.UPGRADE_KEYS = Object.keys(HD.UPGRADES);
 
 /* ---------- relics (from chests, one each) ---------- */
 HD.RELICS = {
-  grail:   { name: '피의 성배',      desc: '처치 시 체력 4 회복, 최대 체력 +10', icon: ['drop', '#e03131'] },
+  grail:   { name: '피의 성배',      desc: '입힌 피해의 2% 회복, 최대 체력 +10', icon: ['drop', '#e03131'] },
   berserk: { name: '광전사의 투구',   desc: '체력 50% 이하일 때 피해 +40%',    icon: ['skull', '#ff6b6b'] },
-  twin:    { name: '쌍둥이 별',       desc: '투사체 +2 (기사: 베기 범위 +50%)', icon: ['split', '#ffd43b'] },
+  twin:    { name: '쌍둥이 별',       desc: '투사체 +2 (근접 무기: 범위 +50%)', icon: ['split', '#ffd43b'] },
   glass:   { name: '시간의 모래시계',  desc: '스킬 재사용 시간 -30%',            icon: ['clock', '#74c0fc'] },
   storm:   { name: '번개 반지',       desc: '공격 시 20% 확률로 연쇄 번개',      icon: ['bolt', '#99e9f2'] },
   frost:   { name: '냉기의 손길',     desc: '공격이 적을 느리게 만들어요',       icon: ['eye', '#a5d8ff'] },
@@ -133,7 +176,7 @@ HD.RELICS = {
 HD.RELIC_KEYS = Object.keys(HD.RELICS);
 
 /* pickup kinds */
-HD.PICK_KEYS = ['gem', 'gem2', 'gem3', 'coin', 'potion', 'chest', 'relic', 'chestOpen'];
+/* pickup kinds (the authoritative list lives in sim.js) */
 
 HD.xpNeed = lv => Math.round(8 + lv * 6 + Math.pow(lv, 1.6) * 2);
 
@@ -143,4 +186,4 @@ HD.BIOMES = [
   { name: '핏빛 심연',      floor: ['#3d2a33', '#36252d', '#44303a'], line: '#2a1b22', wallTop: '#583844', wallTop2: '#4b2f3a', face: ['#331e27', '#28171e'], mortar: '#1a0e13', void: '#0d070a', dark: 0.68, moss: '#7a2f3d', torch: '#ff6b5e' },
 ];
 HD.biomeFor = floor => HD.BIOMES[Math.floor((floor - 1) / 3) % HD.BIOMES.length];
-HD.FLOORS_PER_RUN = 6;
+HD.FLOORS_PER_RUN = HD.BOSS_COUNT;

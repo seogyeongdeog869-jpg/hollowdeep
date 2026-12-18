@@ -44,12 +44,12 @@
   const INPUT_EVERY = () => (S.net && S.net.kind === 'room') ? 4 : 1;
 
   /* ---------------- screens ---------------- */
-  const screens = ['#title', '#lobby', '#hud', '#over', '#menu', '#invite', '#help', '#victory'];
+  const screens = ['#title', '#lobby', '#hud', '#over', '#menu', '#invite', '#help', '#victory', '#bag'];
   function show(id, on) { const el = $(id); if (el) el.classList.toggle('hidden', !on); }
   function setMode(m) {
     S.mode = m;
     show('#title', m === 'title'); show('#lobby', m === 'lobby'); show('#hud', m === 'game');
-    if (m !== 'game') { show('#over', false); show('#menu', false); show('#cards', false); show('#victory', false); }
+    if (m !== 'game') { show('#over', false); show('#menu', false); show('#cards', false); show('#victory', false); closeBag(); }
     touch.show(m === 'game' && touchDevice);
     document.body.classList.toggle('ingame', m === 'game');
   }
@@ -69,7 +69,7 @@
       const o = this.kbm.poll(ctx);
       const used = usedPads();
       const free = I.pads().find(i => !used.has(i));
-      if (free !== undefined) { if (!this.pad || this.pad.index !== free) this.pad = new I.Pad(free); const g = this.pad.poll(); if (Math.abs(g.mx) + Math.abs(g.my) > 0.1) { o.mx = g.mx; o.my = g.my; } if (g.aimed) { o.a = g.a; o.aimed = true; o.auto = false; } else if (g.fire || g.skill || g.dash || Math.abs(g.mx) + Math.abs(g.my) > 0.1) { if (!I.mouse.l) { o.auto = true; o.a = g.a; } } o.fire = o.fire || g.fire; o.skill = o.skill || g.skill; o.dash = o.dash || g.dash; if (g.card >= 0) o.card = g.card; o.start = g.start; }
+      if (free !== undefined) { if (!this.pad || this.pad.index !== free) this.pad = new I.Pad(free); const g = this.pad.poll(); if (Math.abs(g.mx) + Math.abs(g.my) > 0.1) { o.mx = g.mx; o.my = g.my; } if (g.aimed) { o.a = g.a; o.aimed = true; o.auto = false; } else if (g.fire || g.skill || g.dash || Math.abs(g.mx) + Math.abs(g.my) > 0.1) { if (!I.mouse.l) { o.auto = true; o.a = g.a; } } o.fire = o.fire || g.fire; o.skill = o.skill || g.skill; o.dash = o.dash || g.dash; if (g.card >= 0) o.card = g.card; o.start = g.start; if (g.bag) o.bag = true; o.nav = g.nav; }
       return o;
     }
   }
@@ -187,6 +187,10 @@
       inp.mx = HD.clamp(+m.mx || 0, -1, 1); inp.my = HD.clamp(+m.my || 0, -1, 1); inp.a = +m.a || 0;
       inp.fire = !!m.f; inp.skill = !!m.s; if (m.d) inp.dash = true; inp.seq = m.q | 0;
     } else if (m.t === 'pk') S.sim.pick(id, m.i | 0);
+    else if (m.t === 'eq') S.sim.equip(id, m.i | 0);
+    else if (m.t === 'uq' && (m.i === 'b' || m.i === 'c')) S.sim.unequip(id, m.i);
+    else if (m.t === 'dr') S.sim.dropItem(id, m.i | 0);
+    else if (m.t === 'buy') S.sim.buy(id, m.i | 0);
     else if (m.t === 'cl' && !S.started && HD.CLASSES[m.cls]) { const pp = S.players.get(id); pp.cls = m.cls; pl.cls = m.cls; S.sim.recompute(pl); broadcastLobby(); renderLobby(); }
   }
   function hostOnClose(peer) {
@@ -198,15 +202,15 @@
   }
   function hostStart() {
     S.started = true; S.sim.startRun();
-    // practice: ?boss=1..6 starts the run at that boss (cards for the skipped bosses are handed out)
+    // practice: ?boss=1..20 starts the run at that boss (cards, gold and gear for the skipped bosses are handed out)
     const pb = HD.BOSS_RUSH ? parseInt(params.get('boss'), 10) : 0;
-    if (pb >= 2 && pb <= 6) { S.sim.startFloor(pb, 0); for (const p of S.sim.players) { p.pending = 1 + 2 * (pb - 1); S.sim.makeOffers(p); } S.sim.metaDirty = true; }
+    if (pb >= 2 && pb <= HD.BOSS_COUNT) S.sim.practiceStart(pb);
     S.sim.events.length = 0;
     if (!HD.BOSS_RUSH) S.sim.ev('bn', '1층', HD.biomeFor(1).name);
     if (S.net) { S.net.broadcast({ t: 'go' }); }
     broadcastLobby();
     R.focus = [...S.players.values()].filter(p => p.local).map(p => p.id);
-    S.overShownAt = 0; S.winShown = false; S.cardsKey = null;
+    S.overShownAt = 0; S.winShown = false; S.cardsKey = null; closeBag();
     setMode('game'); A.setMode('calm');
   }
 
@@ -321,9 +325,10 @@
     if (p) { const [sx, sy] = R.toScreen(p.x, p.y - 6); ctx.screenPos = [sx / R.dpr, sy / R.dpr]; }
     const o = dev.poll(ctx);
     if (p && !o.aimed && o.auto) {
-      const cls = p.cls || 'knight';
-      const t = nearestEnemy(p, cls === 'knight' ? 60 : 175);
-      if (t) { o.a = Math.atan2(t.y - p.y, t.x - p.x); if (dev === myDev && touchDevice && touch.auto && (cls !== 'knight' || HD.dist2(t.x, t.y, p.x, p.y) < 46 * 46)) o.fire = true; }
+      const pm = world.meta.get(pid), st = pm && pm.st, blade = st ? st.fam === 'blade' : (p.cls || 'knight') === 'knight';
+      const reach = blade ? ((st && HD.WEAPONS[st.wk] && HD.WEAPONS[st.wk].range) || 30) : 175;
+      const t = nearestEnemy(p, blade ? reach + 40 : 175);
+      if (t) { o.a = Math.atan2(t.y - p.y, t.x - p.x); if (dev === myDev && touchDevice && touch.auto && (!blade || HD.dist2(t.x, t.y, p.x, p.y) < (reach + 18) ** 2)) o.fire = true; }
     }
     return o;
   }
@@ -339,7 +344,7 @@
     for (const lp of S.players.values()) {
       if (!lp.local) continue;
       const sp = S.sim.player(lp.id); if (!sp) continue;
-      const o = readDevice(lp.dev, lp.id);
+      const o = bagInput(readDevice(lp.dev, lp.id), lp.id);
       const inp = sp.input; inp.mx = o.mx; inp.my = o.my; inp.a = o.a; inp.fire = o.fire; inp.skill = o.skill; if (o.dash) inp.dash = true; inp.seq++;
       if (o.card >= 0) pickCard(lp.id, o.card);
       if (o.start) toggleMenu();
@@ -350,11 +355,11 @@
     }
     const anyRemote = [...S.players.values()].some(p => !p.local);
     const pendingLocal = !anyRemote && [...world.meta.values()].some(m => m.pending > 0);
-    S.paused = !anyRemote && (S.menuOpen || pendingLocal);
+    S.paused = !anyRemote && (S.menuOpen || pendingLocal || BAG.open);
     if (!S.paused) S.sim.step(HD.TICK);
   }
   function clientTick(n) {
-    const o = readDevice(myDev, S.myId);
+    const o = bagInput(readDevice(myDev, S.myId), S.myId);
     S.seq++;
     const inp = { mx: o.mx, my: o.my, a: o.a, fire: o.fire, skill: o.skill, dash: o.dash, seq: S.seq };
     if (o.dash) S.dashLatch = true;
@@ -371,7 +376,7 @@
   function fmtTime(s) { s = Math.floor(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
   function updateHud() {
     const w = world; if (!w || !w.map) return;
-    $('#hFloor').textContent = (w.loop ? `심연 ${w.loop + 1}회차 · ` : '') + (HD.BOSS_RUSH ? `보스 ${((w.floor - 1) % 6) + 1}/6` : `${w.floor}층`);
+    $('#hFloor').textContent = (w.loop ? `심연 ${w.loop + 1}회차 · ` : '') + (HD.BOSS_RUSH ? `보스 ${((w.floor - 1) % HD.BOSS_COUNT) + 1}/${HD.BOSS_COUNT}` : `${w.floor}층`);
     const need = HD.xpNeed(w.level);
     $('#hLevel').textContent = 'Lv ' + w.level;
     $('#hXp').style.width = Math.min(100, w.xp / need * 100) + '%';
@@ -436,8 +441,8 @@
     if (!w.over) { if (!$('#over').classList.contains('hidden')) show('#over', false); S.overShownAt = 0; return; }
     if (!S.overShownAt) { S.overShownAt = performance.now(); return; }
     if (performance.now() - S.overShownAt < 1500 || !$('#over').classList.contains('hidden')) return;
-    const rows = [...w.meta.values()].map(pm => { const pc = HD.PCOLORS[pm.color % 4]; const ups = Object.entries(pm.ups).map(([k, v]) => HD.UPGRADES[k].name + (v > 1 ? '×' + v : '')).join(', ') || '-'; const rel = pm.relics.map(r => HD.RELICS[r].name).join(', ') || '-'; return `<tr><td style="color:${pc.c}">${esc(pm.name)}</td><td>${HD.CLASSES[pm.cls].name}</td><td>${pm.kills || 0}</td><td>${Math.round(pm.dmg || 0)}</td><td class="small">${esc(ups)}</td><td class="small">${esc(rel)}</td></tr>`; }).join('');
-    $('#overStats').innerHTML = `<div class="sumRow"><div><b>${(w.loop ? `심연 ${w.loop + 1}회차 ` : '') + (HD.BOSS_RUSH ? `보스 ${((w.floor - 1) % 6) + 1}/6` : w.floor + '층')}</b><small>도달</small></div><div><b>Lv ${w.level}</b><small>팀 레벨</small></div><div><b>${w.kills}</b><small>처치</small></div><div><b>${w.gold}</b><small>골드</small></div><div><b>${fmtTime(w.runTime)}</b><small>시간</small></div></div><table><thead><tr><th>이름</th><th>직업</th><th>처치</th><th>피해량</th><th>강화</th><th>유물</th></tr></thead><tbody>${rows}</tbody></table>`;
+    const rows = [...w.meta.values()].map(pm => { const pc = HD.PCOLORS[pm.color % 4]; const ups = Object.entries(pm.ups).map(([k, v]) => HD.UPGRADES[k].name + (v > 1 ? '×' + v : '')).join(', ') || '-'; const rel = pm.relics.map(r => HD.RELICS[r].name).join(', ') || '-'; return `<tr><td style="color:${pc.c}">${esc(pm.name)}</td><td>${HD.CLASSES[pm.cls].name}</td><td>${pm.kills || 0}</td><td>${Math.round(pm.dmg || 0)}</td><td class="small">${esc(ups)}</td><td class="small">${esc(rel)}</td><td class="small">${gearTxt(pm)}</td></tr>`; }).join('');
+    $('#overStats').innerHTML = `<div class="sumRow"><div><b>${(w.loop ? `심연 ${w.loop + 1}회차 ` : '') + (HD.BOSS_RUSH ? `보스 ${((w.floor - 1) % HD.BOSS_COUNT) + 1}/${HD.BOSS_COUNT}` : w.floor + '층')}</b><small>도달</small></div><div><b>Lv ${w.level}</b><small>팀 레벨</small></div><div><b>${w.kills}</b><small>처치</small></div><div><b>${w.gold}</b><small>골드</small></div><div><b>${fmtTime(w.runTime)}</b><small>시간</small></div></div><table><thead><tr><th>이름</th><th>직업</th><th>처치</th><th>피해량</th><th>강화</th><th>유물</th><th>장비</th></tr></thead><tbody>${rows}</tbody></table>`;
     $('#btnRetry').classList.toggle('hidden', S.role !== 'host');
     $('#overWait').classList.toggle('hidden', S.role === 'host');
     show('#over', true);
@@ -445,6 +450,166 @@
   $('#btnRetry').onclick = () => { A.play('click'); show('#over', false); hostStart(); };
   $('#btnOverLeave').onclick = () => { A.play('click'); leave(); };
   $('#btnVictoryClose').onclick = () => { A.play('click'); show('#victory', false); };
+
+  /* ---------------- bag: worn gear, inventory, merchant ---------------- */
+  const BAG = { open: false, pid: -1, idx: 0, key: '' };
+  const gearTxt = pm => pm.eq ? HD.SLOTS.map(s => pm.eq[s] ? `<span style="color:${HD.itemColor(pm.eq[s])}">${esc(HD.itemName(pm.eq[s]))}</span>` : '').filter(Boolean).join(', ') : '-';
+  function openBag(pid) {
+    if (S.mode !== 'game' || !world) return;
+    if (pid === undefined || R.focus.indexOf(pid) < 0) pid = BAG.pid >= 0 && R.focus.indexOf(BAG.pid) >= 0 ? BAG.pid : R.focus[0];
+    if (pid === undefined) return;
+    if (BAG.open && BAG.pid === pid) { closeBag(); return; }
+    BAG.open = true; BAG.pid = pid; BAG.idx = 0; BAG.key = ''; A.play('click');
+    show('#bag', true); renderBag();
+  }
+  function closeBag() { if (!BAG.open) return; BAG.open = false; BAG.key = ''; show('#bag', false); }
+  function shopNear(pid) {
+    const p = world.players.get(pid); if (!p || !world.shop) return false;
+    for (const q of world.picks.values()) if (q.k === 'shop' && HD.dist2(p.x, p.y, q.x, q.y) < 44 * 44) return true;
+    return false;
+  }
+  function gearCmd(pid, t, i) {
+    A.play('click');
+    if (S.role === 'host') { if (t === 'eq') S.sim.equip(pid, i); else if (t === 'uq') S.sim.unequip(pid, i); else if (t === 'dr') S.sim.dropItem(pid, i); else if (t === 'buy') S.sim.buy(pid, i); }
+    else if (S.net) S.net.send({ t, i });
+    BAG.key = '';
+  }
+  // the things you can select, in reading order (keyboard and gamepad move through this list)
+  function bagEntries(pm, near) {
+    const out = [];
+    for (const s of HD.SLOTS) out.push({ src: 'eq', i: s, it: pm.eq && pm.eq[s] });
+    for (let i = 0; i < HD.BAG_MAX; i++) out.push({ src: 'bag', i, it: pm.bag && pm.bag[i] });
+    if (near && world.shop) { for (let i = 0; i < 3; i++) out.push({ src: 'shop', i, it: world.shop.items[i] }); out.push({ src: 'shop', i: 3, it: null }); }
+    return out;
+  }
+  function bagAction(pm, en, alt) {
+    if (!en) return;
+    const pid = pm.id;
+    if (en.src === 'bag' && en.it) gearCmd(pid, alt ? 'dr' : 'eq', en.i);
+    else if (en.src === 'eq' && en.it && en.i !== 'w' && !alt) gearCmd(pid, 'uq', en.i);
+    else if (en.src === 'shop' && !alt) gearCmd(pid, 'buy', en.i);
+  }
+  function bagInput(o, pid) {
+    if (o.bag) openBag(pid);
+    if (!BAG.open || BAG.pid !== pid) return o;
+    const pm = world.meta.get(pid);
+    if (pm && o.nav) {
+      const list = bagEntries(pm, shopNear(pid)), n = list.length;
+      if (o.nav.l) BAG.idx = (BAG.idx + n - 1) % n; if (o.nav.r) BAG.idx = (BAG.idx + 1) % n;
+      if (o.nav.u) BAG.idx = Math.max(0, BAG.idx - 4); if (o.nav.d) BAG.idx = Math.min(n - 1, BAG.idx + 4);
+      if (o.nav.a) bagAction(pm, list[BAG.idx], false); if (o.nav.x) bagAction(pm, list[BAG.idx], true);
+      if (o.nav.b) closeBag();
+      if (o.nav.l || o.nav.r || o.nav.u || o.nav.d) BAG.key = '';
+    }
+    // the character stands still while its owner looks through the bag
+    o.mx = 0; o.my = 0; o.fire = false; o.skill = false; o.dash = false; o.card = -1;
+    return o;
+  }
+  addEventListener('keydown', e => {
+    if (!BAG.open || S.mode !== 'game') return;
+    const pm = world && world.meta.get(BAG.pid); if (!pm) return;
+    const list = bagEntries(pm, shopNear(BAG.pid)), n = list.length;
+    let moved = true;
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') BAG.idx = (BAG.idx + n - 1) % n;
+    else if (e.code === 'ArrowRight' || e.code === 'KeyD') BAG.idx = (BAG.idx + 1) % n;
+    else if (e.code === 'ArrowUp' || e.code === 'KeyW') BAG.idx = Math.max(0, BAG.idx - 4);
+    else if (e.code === 'ArrowDown' || e.code === 'KeyS') BAG.idx = Math.min(n - 1, BAG.idx + 4);
+    else moved = false;
+    if (moved) { BAG.key = ''; e.preventDefault(); return; }
+    if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') { bagAction(pm, list[BAG.idx], false); e.preventDefault(); }
+    else if (e.code === 'KeyX' || e.code === 'Delete' || e.code === 'Backspace') { bagAction(pm, list[BAG.idx], true); e.preventDefault(); }
+  });
+  function gotItem(e) {
+    const base = HD.itemBase(e[2]); if (!base) return;
+    const pm = world.meta.get(e[1]);
+    const nm = base.name + (e[4] ? ' +' + e[4] : '');
+    const who = R.focus.length > 1 && pm ? pm.name + ': ' : '';
+    toast(`${who}${HD.RARITY[e[3] || 0].name} ${nm} 획득! ${touchDevice ? '가방 버튼' : '가방(I)'}에서 장착할 수 있어요`, 3200);
+  }
+  const fmtPct = v => Math.round(v * 100) + '%';
+  function slotHtml(en, k, pm, sel) {
+    const it = en.it;
+    if (en.src === 'shop' && en.i === 3) {
+      const sh = world.shop;
+      return `<button class="slot shop potion${sel ? ' sel' : ''}" data-k="${k}"><canvas data-pot="1" width="36" height="36"></canvas><span>회복약 · 체력 50%</span><em class="price">● ${sh.pp}</em></button>`;
+    }
+    if (!it) return `<button class="slot empty${sel ? ' sel' : ''}" data-k="${k}"><i>${en.src === 'eq' ? HD.SLOT_NAME[en.i] : ''}</i></button>`;
+    const col = HD.itemColor(it);
+    let tag = '';
+    if (en.src !== 'eq') {
+      const s = HD.slotOf(it.k), cur = pm.eq && pm.eq[s];
+      const d = HD.itemScore(it, pm.cls) - HD.itemScore(cur, pm.cls);
+      tag = d > 3 ? '<em class="up">▲</em>' : d < -3 ? '<em class="down">▼</em>' : '<em class="eqv">=</em>';
+    }
+    let price = '';
+    if (en.src === 'shop') { const sh = world.shop; price = sh.sold[en.i] ? '<em class="price sold">팔림</em>' : `<em class="price">● ${sh.pr[en.i]}</em>`; }
+    return `<button class="slot r${it.r || 0}${sel ? ' sel' : ''}${en.src === 'shop' && world.shop.sold[en.i] ? ' sold' : ''}" data-k="${k}" style="--rc:${col}"><img src="${HD.itemIconURL(it.k, 4)}" alt=""><span style="color:${col}">${esc(HD.itemName(it))}</span>${tag}${price}${en.src === 'eq' ? `<i>${HD.SLOT_NAME[en.i]}</i>` : ''}</button>`;
+  }
+  function detailHtml(pm, en, near) {
+    if (!en) return '';
+    if (en.src === 'shop' && en.i === 3) {
+      const sh = world.shop, p = world.players.get(pm.id), full = p && p.hp >= pm.st.maxHp;
+      return `<h3 style="color:#8ce99a">회복약</h3><p class="muted">바로 마셔서 최대 체력의 50%를 회복해요.</p><div class="dBtns"><button class="big primary" data-act="buy" ${world.gold < sh.pp || full ? 'disabled' : ''}>마시기 ● ${sh.pp}</button></div>${full ? '<p class="muted">체력이 가득 차 있어요</p>' : world.gold < sh.pp ? '<p class="muted">골드가 모자라요</p>' : ''}`;
+    }
+    const it = en.it;
+    if (!it) return `<p class="muted">${en.src === 'eq' ? HD.SLOT_NAME[en.i] + ' 칸이 비어 있어요. 가방에서 골라 장착하세요.' : '빈 칸이에요. 보스를 쓰러뜨리거나 상인에게서 장비를 얻을 수 있어요.'}</p>`;
+    const b = HD.itemBase(it.k), s = HD.slotOf(it.k), col = HD.itemColor(it), cur = pm.eq && pm.eq[s];
+    let h = `<h3 style="color:${col}">${esc(HD.itemName(it))}</h3><div class="dSub">${HD.RARITY[it.r || 0].name} ${HD.SLOT_NAME[s]}`;
+    if (s === 'w') { const ok = HD.CLASS_FAM[pm.cls] === b.fam; h += ` · ${HD.FAM_NAME[b.fam]} 계열 ${ok ? `<b class="ok">${HD.CLASSES[pm.cls].name}에게 잘 맞아요 (피해 +15%, 공속 +10%)</b>` : ''}`; }
+    h += '</div>';
+    if (b.desc) h += `<p class="dDesc">${esc(b.desc)}</p>`;
+    h += '<table class="dLines">' + HD.itemLines(it).map(l => `<tr class="${l[2] ? 'aff' : ''}"><td>${esc(l[0])}</td><td>${esc(l[1])}</td></tr>`).join('') + '</table>';
+    if (en.src !== 'eq' && cur) {
+      const d = HD.itemScore(it, pm.cls) - HD.itemScore(cur, pm.cls);
+      h += `<p class="dCmp">지금 장착: <span style="color:${HD.itemColor(cur)}">${esc(HD.itemName(cur))}</span> ${d > 3 ? '<em class="up">▲ 더 좋아 보여요</em>' : d < -3 ? '<em class="down">▼ 지금 것이 더 좋아요</em>' : '<em class="eqv">비슷해요</em>'}</p>`;
+    }
+    h += '<div class="dBtns">';
+    const keyA = touchDevice ? '' : ' <kbd>Enter</kbd>', keyX = touchDevice ? '' : ' <kbd>X</kbd>';
+    if (en.src === 'bag') h += `<button class="big primary" data-act="eq">장착하기${keyA}</button><button class="big" data-act="dr">버리기${keyX}</button>`;
+    else if (en.src === 'eq') h += s === 'w' ? '<p class="muted">무기는 가방의 다른 무기와 바꿔 낄 수 있어요</p>' : `<button class="big" data-act="uq" ${pm.bag.length >= HD.BAG_MAX ? 'disabled' : ''}>벗어서 가방에 넣기${keyA}</button>`;
+    else if (en.src === 'shop') {
+      const sh = world.shop, sold = sh.sold[en.i], poor = world.gold < sh.pr[en.i], full = pm.eq[s] && pm.bag.length >= HD.BAG_MAX;
+      h += `<button class="big primary" data-act="buy" ${sold || poor || full ? 'disabled' : ''}>${sold ? '팔렸어요' : '사기 ● ' + sh.pr[en.i]}${keyA}</button>`;
+      if (!sold && poor) h += '<p class="muted">골드가 모자라요</p>'; else if (!sold && full) h += '<p class="muted">가방이 가득 찼어요</p>';
+    }
+    h += '</div>';
+    if (en.src === 'bag') h += '<p class="muted small">버린 장비는 바닥에 떨어져서 동료가 주울 수 있어요</p>';
+    void near;
+    return h;
+  }
+  function renderBag() {
+    if (!BAG.open) return;
+    const pm = world && world.meta.get(BAG.pid);
+    if (!pm || !pm.eq) { closeBag(); return; }
+    const near = shopNear(BAG.pid), list = bagEntries(pm, near);
+    if (BAG.idx >= list.length) BAG.idx = list.length - 1;
+    const key = JSON.stringify([BAG.pid, BAG.idx, pm.eq, pm.bag, near, near ? world.shop : 0, world.gold, R.focus, pm.st.maxHp, Math.round(pm.st.dmg * 10)]);
+    if (key === BAG.key) return; BAG.key = key;
+    const pc = HD.PCOLORS[pm.color % 4];
+    $('#bagTabs').innerHTML = R.focus.length > 1 ? R.focus.map(id => { const m = world.meta.get(id); if (!m) return ''; const c = HD.PCOLORS[m.color % 4].c; return `<button class="chip${id === BAG.pid ? ' on' : ''}" data-pid="${id}" style="${id === BAG.pid ? '' : 'color:' + c}">${esc(m.name)}</button>`; }).join('') : `<b style="color:${pc.c}">${esc(pm.name)}</b>`;
+    const st = pm.st, W = HD.WEAPONS[st.wk];
+    const stat = (a, b) => `<div><small>${a}</small><b>${b}</b></div>`;
+    let h = '<div class="bagGrid"><div class="bagCol">';
+    h += '<h4>장착한 장비</h4><div class="eqRow">' + list.slice(0, 3).map((en, k) => slotHtml(en, k, pm, k === BAG.idx)).join('') + '</div>';
+    h += '<h4>능력치</h4><div class="statGrid">' +
+      stat('무기 공격력', Math.round(st.dmg * 10) / 10 + (W.n > 1 ? ' ×' + W.n : '')) + stat('공격 간격', st.atkCd.toFixed(2) + '초') +
+      stat('최대 체력', st.maxHp) + stat('받는 피해 감소', fmtPct(st.armor)) + stat('치명타', fmtPct(st.crit)) + stat('이동 속도', Math.round(st.spd)) +
+      stat('초당 회복', Math.round(st.regen * 100) / 100) + stat('흡혈', fmtPct(st.leech)) + '</div>';
+    h += `</div><div class="bagCol"><h4>가방 <small>${pm.bag.length}/${HD.BAG_MAX}</small></h4><div class="bagSlots">` + list.slice(3, 3 + HD.BAG_MAX).map((en, k) => slotHtml(en, k + 3, pm, k + 3 === BAG.idx)).join('') + '</div>';
+    if (near) h += `<h4>상인 <small class="gold">● ${world.gold}</small></h4><div class="shopRow">` + list.slice(3 + HD.BAG_MAX).map((en, k) => slotHtml(en, k + 3 + HD.BAG_MAX, pm, k + 3 + HD.BAG_MAX === BAG.idx)).join('') + '</div>';
+    h += `</div><div class="bagCol detail">${detailHtml(pm, list[BAG.idx], near)}</div></div>`;
+    $('#bagBody').innerHTML = h;
+    const box = $('#bagBody');
+    box.querySelectorAll('.slot').forEach(el => el.onclick = () => { const k = +el.dataset.k; if (k === BAG.idx && !touchDevice) bagAction(pm, list[k], false); BAG.idx = k; BAG.key = ''; renderBag(); });
+    box.querySelectorAll('[data-act]').forEach(el => el.onclick = () => bagAction(pm, list[BAG.idx], el.dataset.act === 'dr'));
+    box.querySelectorAll('canvas[data-pot]').forEach(c => { const x = c.getContext('2d'); x.imageSmoothingEnabled = false; const s = HD.sprite('potion'); x.drawImage(s, Math.round((36 - s.width * 3) / 2), Math.round((36 - s.height * 3) / 2), s.width * 3, s.height * 3); });
+    $('#bagTabs').querySelectorAll('[data-pid]').forEach(el => el.onclick = () => { BAG.pid = +el.dataset.pid; BAG.idx = 0; BAG.key = ''; renderBag(); });
+    const remote = S.role === 'client' || [...S.players.values()].some(p => !p.local);
+    $('#bagNote').textContent = (remote ? '온라인 협동 중에는 가방을 열어도 게임이 계속돼요. ' : '가방을 보는 동안 게임이 멈춰요. ') + (touchDevice ? '칸을 누르면 자세히 볼 수 있어요.' : '방향키로 고르고 Enter 장착 · X 버리기 · I 또는 Esc 닫기 · 패드: 십자키, A 장착, X 버리기, B 닫기');
+  }
+  $('#bagClose').onclick = () => { A.play('click'); closeBag(); };
+  $('#btnBag').onclick = () => openBag();
+  $('#bag').addEventListener('pointerdown', e => { if (e.target.id === 'bag') closeBag(); });
 
   /* ---------------- menu / invite ---------------- */
   function toggleMenu(force) {
@@ -473,6 +638,7 @@
   $('#btnInvite').onclick = openInvite;
   $('#inviteClose').onclick = () => show('#invite', false);
   addEventListener('keydown', e => {
+    if ((e.code === 'Escape' || e.code === 'KeyP') && BAG.open) { closeBag(); return; }
     if (e.code === 'Escape' || e.code === 'KeyP') { if (!$('#invite').classList.contains('hidden')) show('#invite', false); else if (!$('#help').classList.contains('hidden')) show('#help', false); else toggleMenu(); }
     if (e.code === 'KeyM' && S.mode === 'game') { R.showMini = !R.showMini; }
   });
@@ -523,13 +689,13 @@
     if (world) {
       world.update(dt);
       const local = new Set(R.focus);
-      for (const e of world.fx) { R.onFx(e); A.onFx(e, local); }
+      for (const e of world.fx) { R.onFx(e); A.onFx(e, local); if (e[0] === 'gi' && local.has(e[1]) && S.mode === 'game') gotItem(e); }
       world.fx.length = 0;
       R.update(dt);
     }
     R.draw();
     if (S.mode === 'game' && world && world.map) {
-      S.hudT += dt; if (S.hudT > 0.08) { S.hudT = 0; updateHud(); updateCards(); updateOver(); }
+      S.hudT += dt; if (S.hudT > 0.08) { S.hudT = 0; updateHud(); updateCards(); updateOver(); renderBag(); }
     }
     requestAnimationFrame(frame);
   }

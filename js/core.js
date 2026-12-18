@@ -2,7 +2,8 @@
 'use strict';
 var HD = window.HD = window.HD || {};
 
-HD.VERSION = '1.0.0';
+HD.VERSION = '1.1.0';
+HD.BOSS_RUSH = true;  // every floor is a single boss arena, no regular monsters
 HD.T = 16;            // tile size in pixels
 HD.WALL_H = 12;       // how tall walls look in the 3/4 view
 HD.TICK = 1 / 60;     // fixed simulation step
@@ -55,7 +56,7 @@ HD.CLASSES = {
 HD.CLASS_KEYS = ['knight', 'ranger', 'mage'];
 
 /* ---------- enemies ---------- */
-HD.ENEMY_KEYS = ['slime', 'slimeS', 'bat', 'skel', 'brute', 'cult', 'boneLord', 'abyssEye'];
+HD.ENEMY_KEYS = ['slime', 'slimeS', 'bat', 'skel', 'brute', 'cult', 'boneLord', 'abyssEye', 'slimeKing', 'warlord', 'wraithQueen', 'emberGolem'];
 HD.ENEMIES = {
   slime:  { name: '슬라임',     hp: 22, spd: 36, r: 6, dmg: 8,  xp: 2, ai: 'hop' },
   slimeS: { name: '꼬마 슬라임', hp: 8,  spd: 48, r: 4, dmg: 5,  xp: 1, ai: 'hop' },
@@ -63,8 +64,12 @@ HD.ENEMIES = {
   skel:   { name: '해골 궁수',   hp: 26, spd: 34, r: 5, dmg: 9,  xp: 3, ai: 'archer' },
   brute:  { name: '고블린 돌격병', hp: 55, spd: 30, r: 7, dmg: 15, xp: 5, ai: 'charger' },
   cult:   { name: '망령 주술사', hp: 34, spd: 26, r: 5, dmg: 8,  xp: 4, ai: 'caster' },
-  boneLord: { name: '뼈 군주',   hp: 950,  spd: 40, r: 13, dmg: 18, xp: 40, ai: 'boneLord', boss: true },
-  abyssEye: { name: '심연의 눈', hp: 1500, spd: 30, r: 14, dmg: 20, xp: 80, ai: 'abyssEye', boss: true },
+  boneLord:    { name: '뼈 군주',        title: '무덤의 왕',          hp: 1500, spd: 42, r: 13, dmg: 19, xp: 46, ai: 'boneLord', boss: true },
+  abyssEye:    { name: '심연의 눈',      title: '모든 것의 끝',       hp: 2600, spd: 30, r: 14, dmg: 21, xp: 80, ai: 'abyssEye', boss: true },
+  slimeKing:   { name: '슬라임 왕',      title: '끈적한 폭군',        hp: 1100, spd: 34, r: 14, dmg: 16, xp: 40, ai: 'slimeKing', boss: true },
+  warlord:     { name: '고블린 전쟁족장', title: '세 번 돌진하는 자',  hp: 1300, spd: 46, r: 12, dmg: 19, xp: 42, ai: 'warlord', boss: true },
+  wraithQueen: { name: '망령 여왕',      title: '사라졌다 나타나는 자', hp: 1800, spd: 36, r: 12, dmg: 19, xp: 50, ai: 'wraithQueen', boss: true },
+  emberGolem:  { name: '화염 골렘',      title: '불타는 거인',        hp: 2200, spd: 26, r: 15, dmg: 22, xp: 56, ai: 'emberGolem', boss: true },
 };
 
 /* projectile kinds: [name, radius, light color or null] */
@@ -77,7 +82,14 @@ HD.PROJ = [
   ['big', 7, '#ff5a7a'],      // 5 boss big orb (splits)
   ['tear', 4, '#ff5a7a'],     // 6 eye tear
   ['orbit', 4, '#ffd76b'],    // 7 (visual only, orbitals are drawn from player state)
+  ['goo', 5, '#7dff8a'],      // 8 slime king goo
+  ['rock', 4, '#ffb057'],     // 9 warlord rock / bomb shard
+  ['wisp', 4, '#b9a3ff'],     // 10 wraith queen wisp
+  ['fire', 5, '#ff7a2f'],     // 11 ember golem fireball
 ];
+/* boss rush order: floor 1..6 of every loop */
+HD.BOSS_ORDER = ['slimeKing', 'warlord', 'boneLord', 'wraithQueen', 'emberGolem', 'abyssEye'];
+HD.bossFor = floor => HD.BOSS_ORDER[(floor - 1) % HD.BOSS_ORDER.length];
 
 /* ---------- upgrades (level up cards) ---------- */
 // icon: [shape, color] drawn procedurally. only: class restriction. max: stack limit.

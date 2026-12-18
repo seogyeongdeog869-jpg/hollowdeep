@@ -6,6 +6,7 @@
 
   HD.genFloor = function (seed, floor, loop) {
     const R = HD.rng((seed ^ (floor * 2654435761) ^ ((loop || 0) * 40503)) >>> 0);
+    if (HD.BOSS_RUSH) return genArena(R, floor, loop);
     const W = 76, H = 76;
     const tiles = new Uint8Array(W * H);
     const deco = new Uint8Array(W * H);
@@ -126,6 +127,50 @@
       seen: new Uint8Array(W * H),
     };
   };
+
+  /* ---- boss rush: one closed arena per floor, players at the bottom, boss in the middle ---- */
+  function genArena(R, floor, loop) {
+    const W = 48, H = 40;
+    const tiles = new Uint8Array(W * H), deco = new Uint8Array(W * H);
+    const set = (x, y, v) => { if (x > 0 && y > 0 && x < W - 1 && y < H - 1) tiles[y * W + x] = v; };
+    const rw = 27, rh = 21, rx = Math.floor((W - rw) / 2), ry = Math.floor((H - rh) / 2);
+    const r = { x: rx, y: ry, w: rw, h: rh, big: true, i: 0, cx: Math.floor(rx + rw / 2), cy: Math.floor(ry + rh / 2), doors: [], type: 'boss', state: 0 };
+    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) set(x, y, FLOOR);
+    // cut the four corners so the arena reads as a round pit
+    for (const [cx, cy, sx, sy] of [[r.x, r.y, 1, 1], [r.x + r.w - 1, r.y, -1, 1], [r.x, r.y + r.h - 1, 1, -1], [r.x + r.w - 1, r.y + r.h - 1, -1, -1]]) {
+      for (let k = 0; k < 3; k++) for (let j = 0; j < 3 - k; j++) set(cx + sx * j, cy + sy * k, VOID);
+    }
+    // pillars to hide behind (layout changes a little per floor)
+    const layout = (floor + (loop || 0)) % 3;
+    const pil = layout === 0 ? [[-8, -5], [7, -5], [-8, 5], [7, 5]]
+      : layout === 1 ? [[-10, -1], [9, -1], [-4, -6], [3, -6], [-4, 5], [3, 5]]
+      : [[-9, -6], [8, -6], [-9, 6], [8, 6], [-1, -8]];
+    for (const [ox, oy] of pil) { set(r.cx + ox, r.cy + oy, WALL); set(r.cx + ox + 1, r.cy + oy, WALL); }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (tiles[y * W + x] !== VOID) continue;
+      let near = false;
+      for (let dy = -1; dy <= 1 && !near; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
+        if (tiles[Y * W + X] === FLOOR) { near = true; break; }
+      }
+      if (near) tiles[y * W + x] = WALL;
+    }
+    const torches = [];
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+      const i = y * W + x;
+      if (tiles[i] === FLOOR) { const v = R(); deco[i] = v < 0.05 ? 4 : v < 0.1 ? 5 : R.int(0, 3); }
+      else if (tiles[i] === WALL) {
+        deco[i] = R.int(0, 2);
+        if (tiles[i + W] === FLOOR && (x - r.cx) % 4 === 0) torches.push({ tx: x, ty: y });
+      }
+    }
+    return {
+      W, H, tiles, deco, rooms: [r], start: 0, exit: 0, boss: true, arena: true, floor, loop: loop || 0, torches,
+      doorOf: new Int16Array(W * H).fill(-1),
+      stairs: { tx: r.cx, ty: r.cy }, spawn: { tx: r.cx, ty: r.y + r.h - 4 },
+      block: new Uint8Array(W * H), seen: new Uint8Array(W * H),
+    };
+  }
 
   /* ---- collision helpers shared by host simulation and client prediction ---- */
   HD.solid = function (map, tx, ty) {

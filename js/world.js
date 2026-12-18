@@ -54,7 +54,7 @@
         e.tx = a[2] / 10; e.ty = a[3] / 10; e.hpPct = a[4]; const f = a[5];
         e.tele = !!(f & 1); e.elite = !!(f & 2); e.flash = !!(f & 4); e.burn = !!(f & 8); e.slow = !!(f & 16); e.stun = !!(f & 32);
         e.hop = a[6] / 10; e.dir = a[7] / 100;
-        if (inst) { e.x = e.tx; e.y = e.ty; }
+        if (inst || HD.dist2(e.x, e.y, e.tx, e.ty) > 56 * 56) { e.x = e.tx; e.y = e.ty; } // snap on teleports
       }
       for (const id of [...this.enemies.keys()]) if (!seenE.has(id)) this.enemies.delete(id);
 

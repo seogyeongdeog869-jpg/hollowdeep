@@ -9,7 +9,7 @@
 <meta name="description" content="비스듬히 내려다보는 2D 로그라이크 협동 RPG. 최대 4명이 P2P로 함께, QR 코드로 바로 참가.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=1.1.0">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -19,7 +19,7 @@
   <section id="title" class="screen">
     <div class="titleBox">
       <h1 class="logo">HOLLOWDEEP<span>할로우딥</span></h1>
-      <p class="tag">끝없이 내려가는 지하 던전, 최대 4명이 함께</p>
+      <p class="tag">보스 러시 · 보스 6마리를 연달아 쓰러뜨리세요, 최대 4명이 함께</p>
       <label class="field">이름 <input id="nameInput" maxlength="12" autocomplete="off"></label>
       <div id="classPick"></div>
       <p id="joinHint" class="joinHint hidden"></p>
@@ -104,7 +104,7 @@
 
   <section id="victory" class="modal hidden"><div class="panel">
     <h2>심연의 눈을 쓰러뜨렸어요!</h2>
-    <p>던전을 끝까지 정복했어요. 계단으로 내려가면 적이 더 강해진 <b>심연 2회차</b>가 시작돼요. 강화와 유물은 그대로 가져가요.</p>
+    <p>보스 6마리를 모두 쓰러뜨렸어요. 계단으로 내려가면 보스가 더 강해진 <b>다음 회차</b>가 시작돼요. 강화와 유물은 그대로 가져가요.</p>
     <button id="btnVictoryClose" class="big primary">계속 내려가기</button>
   </div></section>
 
@@ -122,11 +122,12 @@
       </tbody>
     </table>
     <ul class="rules">
-      <li>방에 들어가면 문이 잠기고 적이 나와요. 다 쓰러뜨리면 문이 열려요.</li>
-      <li>경험치는 팀이 함께 모아요. 레벨이 오르면 각자 강화 카드를 하나씩 골라요.</li>
-      <li>보물상자를 열면 모두 유물을 하나씩 받아요.</li>
+      <li>보스 러시예요. 일반 몬스터 없이 투기장마다 보스가 한 마리씩 나와요.</li>
+      <li>바닥에 빨간 원이 깜박이면 곧 터져요. 기둥 뒤에 숨으면 탄을 막을 수 있어요.</li>
+      <li>보스는 체력이 절반 아래로 내려가면 2페이즈로 더 빠르고 거칠어져요.</li>
+      <li>보스를 쓰러뜨리면 모두 강화 카드 +2, 보물상자(유물), 물약이 나와요. 시작할 때도 카드 한 장을 골라요.</li>
       <li>쓰러진 동료 옆에 2초 정도 서 있으면 살아나요. 모두 쓰러지면 끝이에요.</li>
-      <li>3층마다 보스가 있어요. 6층 보스를 쓰러뜨리면 더 어려운 다음 회차로 이어져요.</li>
+      <li>6번째 보스 심연의 눈을 쓰러뜨리면 보스가 더 강해진 다음 회차로 이어져요.</li>
       <li>M: 미니맵 켜고 끄기 · Esc: 메뉴</li>
     </ul>
     <button id="helpClose" class="big primary">알겠어요</button>
@@ -138,15 +139,15 @@
 
 <script src="lib/peerjs.min.js"></script>
 <script src="lib/qrcode.js"></script>
-<script src="js/core.js"></script>
-<script src="js/sprites.js"></script>
-<script src="js/dungeon.js"></script>
-<script src="js/sim.js"></script>
-<script src="js/net.js"></script>
-<script src="js/world.js"></script>
-<script src="js/input.js"></script>
-<script src="js/audio.js"></script>
-<script src="js/render.js"></script>
-<script src="js/main.js"></script>
+<script src="js/core.js?v=1.1.0"></script>
+<script src="js/sprites.js?v=1.1.0"></script>
+<script src="js/dungeon.js?v=1.1.0"></script>
+<script src="js/sim.js?v=1.1.0"></script>
+<script src="js/net.js?v=1.1.0"></script>
+<script src="js/world.js?v=1.1.0"></script>
+<script src="js/input.js?v=1.1.0"></script>
+<script src="js/audio.js?v=1.1.0"></script>
+<script src="js/render.js?v=1.1.0"></script>
+<script src="js/main.js?v=1.1.0"></script>
 </body>
 </html>

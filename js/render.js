@@ -3,7 +3,7 @@
 (function () {
   const T = HD.T, WH = HD.WALL_H, TAU = Math.PI * 2;
   const FONT = '"Do Hyeon", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
-  const ENEMY_BLOOD = { slime: '#6ee07a', slimeS: '#6ee07a', bat: '#7a4f9a', skel: '#ece4cf', brute: '#86b84f', cult: '#b07bff', boneLord: '#ece4cf', abyssEye: '#ff5a7a' };
+  const ENEMY_BLOOD = { slime: '#6ee07a', slimeS: '#6ee07a', bat: '#7a4f9a', skel: '#ece4cf', brute: '#86b84f', cult: '#b07bff', boneLord: '#ece4cf', abyssEye: '#ff5a7a', slimeKing: '#6ee07a', warlord: '#86b84f', wraithQueen: '#b9a3ff', emberGolem: '#ff7a2f' };
   const PICK_SPARK = ['#5ce1e6', '#8ce99a', '#ff8fd8', '#ffd43b', '#8ce99a', '#ffd43b', '#e2b6ff'];
 
   function mk(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, w); c.height = Math.max(1, h); const x = c.getContext('2d'); x.imageSmoothingEnabled = false; return [c, x]; }
@@ -410,6 +410,16 @@
         b.drawImage(img, x - 17, y - 36 + Math.round(Math.sin(this.time * 3) * 0.8));
       } else if (e.type === 'abyssEye') {
         this.drawEye(b, e, x, y, white);
+      } else if (e.type === 'slimeKing' || e.type === 'warlord' || e.type === 'wraithQueen' || e.type === 'emberGolem') {
+        const canFlip = e.type !== 'slimeKing';
+        img = HD.sprite(e.type, white ? (canFlip && flip ? { white, flip } : { white }) : canFlip && flip ? { flip } : undefined);
+        let sx = 1, sy = 1, lift = Math.round(e.hop || 0);
+        if (e.type === 'slimeKing') { if (lift > 3) { sx = 0.88; sy = 1.14; } else { const q = Math.sin(this.time * 7) * 0.05; sx = 1 + q; sy = 1 - q; } }
+        if (e.type === 'emberGolem') lift = Math.round(Math.abs(Math.sin(this.time * 2.2)) * 1.2);
+        const ga = b.globalAlpha; if (e.type === 'wraithQueen' && !white) b.globalAlpha = ga * (0.82 + 0.1 * Math.sin(this.time * 4));
+        const w = Math.round(img.width * sx), h = Math.round(img.height * sy);
+        b.drawImage(img, x - (w >> 1), y - h + 3 - lift, w, h);
+        b.globalAlpha = ga;
       } else {
         const fr = Math.floor(e.walk) % 3;
         img = HD.charSprite(e.type, -1, fr, flip, white);
@@ -547,11 +557,11 @@
       for (const p of w.players.values()) hole(p.x, p.y - 6, this.focus.indexOf(p.id) >= 0 ? 110 : 80, p.downed ? 0.6 : 1);
       if (w.demo) hole(this.cam.x, this.cam.y, 160, 0.9);
       for (const tc of m.torches) { const fl = 0.9 + Math.sin(this.time * 11 + tc.tx) * 0.05 + Math.sin(this.time * 23 + tc.ty) * 0.04; hole(tc.tx * T + 8, tc.ty * T + T - 6, 76 * fl, 0.95); }
-      for (const p of w.projs.values()) { const l = HD.PROJ[p.k][2]; if (l && p.k !== 4) hole(p.x, p.y - 6, p.k === 5 ? 34 : 18, 0.6); }
+      { let nl = 0; for (const p of w.projs.values()) { const l = HD.PROJ[p.k][2]; if (l && p.k !== 4 && nl++ < 90) hole(p.x, p.y - 6, p.k === 5 ? 34 : 18, 0.6); } }
       for (const f of this.fxs) if (f.k === 'light') hole(f.x, f.y, f.r * (0.6 + 0.4 * (f.life / f.max)), f.life / f.max);
       for (const q of w.picks.values()) if (q.k === 'relic' || q.k === 'fount') hole(q.x, q.y - 6, 30, 0.7);
       if (w.stairsOpen) hole(m.stairs.tx * T + 8, m.stairs.ty * T + 8, 50, 0.85);
-      for (const e of w.enemies.values()) if (e.type === 'abyssEye') hole(e.x, e.y - 22, 60, 0.7); else if (e.burn) hole(e.x, e.y - 6, 18, 0.6);
+      for (const e of w.enemies.values()) if (e.type === 'abyssEye') hole(e.x, e.y - 22, 60, 0.7); else if (e.type === 'emberGolem') hole(e.x, e.y - 18, 70, 0.8); else if (e.type === 'wraithQueen') hole(e.x, e.y - 24, 46, 0.6); else if (HD.ENEMIES[e.type].boss) hole(e.x, e.y - 14, 44, 0.55); else if (e.burn) hole(e.x, e.y - 6, 18, 0.6);
       d.globalCompositeOperation = 'source-over';
       d.setTransform(1, 0, 0, 1, 0, 0);
       b.setTransform(1, 0, 0, 1, 0, 0);

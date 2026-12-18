@@ -199,6 +199,88 @@
       for (let i = 0; i < 7; i++) { x.fillStyle = '#d9434f'; x.fillRect(9 + i * 2 + (i % 2), 16 + (i * 3) % 5, 2, 1); }
       return outline(c, '#0d070a');
     },
+    slimeKing() {
+      const [c, x] = mk(40, 34);
+      ell(x, 20, 23, 18, 10, '#2f9a4a'); ell(x, 20, 21, 17, 10, '#6ee07a'); ell(x, 20, 16, 12, 8, '#6ee07a');
+      ell(x, 20, 26, 14, 4, '#4fc463');
+      ell(x, 14, 12, 4, 3, '#c4ffbc'); x.fillStyle = '#f4ffe9'; x.fillRect(12, 11, 2, 1);
+      x.fillStyle = '#2f9a4a'; x.fillRect(5, 29, 3, 3); x.fillRect(32, 29, 3, 2); x.fillRect(20, 31, 2, 2);
+      // eyes and grin
+      x.fillStyle = '#17121c'; x.fillRect(13, 17, 3, 5); x.fillRect(24, 17, 3, 5);
+      x.fillStyle = '#ffffff'; x.fillRect(13, 17, 1, 2); x.fillRect(24, 17, 1, 2);
+      x.fillStyle = '#17121c'; x.fillRect(16, 25, 8, 1); x.fillRect(15, 24, 1, 1); x.fillRect(24, 24, 1, 1);
+      x.fillStyle = '#c4ffbc'; x.fillRect(18, 25, 1, 1); x.fillRect(21, 25, 1, 1);
+      // a little gold crown sunk into the goo
+      x.fillStyle = '#f7cf4a'; x.fillRect(13, 4, 14, 4); for (let i = 0; i < 4; i++) x.fillRect(13 + i * 4, 1, 2, 3);
+      x.fillStyle = '#b8862b'; x.fillRect(13, 7, 14, 1);
+      x.fillStyle = '#d9434f'; x.fillRect(19, 5, 2, 1); x.fillStyle = '#74c0fc'; x.fillRect(15, 5, 1, 1); x.fillRect(24, 5, 1, 1);
+      return outline(c);
+    },
+    warlord() {
+      const [c, x] = mk(36, 36);
+      // cape
+      x.fillStyle = '#8f2433'; x.fillRect(8, 13, 20, 17); x.fillStyle = '#5e1622'; for (let i = 0; i < 20; i += 3) x.fillRect(8 + i, 28 + (i % 2), 2, 4);
+      // legs and boots
+      x.fillStyle = '#527d2c'; x.fillRect(12, 27, 5, 6); x.fillRect(20, 27, 5, 6);
+      x.fillStyle = '#553620'; x.fillRect(11, 32, 7, 3); x.fillRect(19, 32, 7, 3);
+      // leather armour with belt
+      ell(x, 18, 21, 10, 8, '#553620'); ell(x, 18, 20, 8, 6, '#8a5a34');
+      x.fillStyle = '#b8862b'; x.fillRect(10, 23, 17, 2); x.fillStyle = '#f7cf4a'; x.fillRect(17, 23, 3, 2);
+      x.fillStyle = '#ece4cf'; x.fillRect(12, 17, 2, 2); x.fillRect(22, 17, 2, 2);
+      // big arms
+      disc(x, 7, 20, 4, '#86b84f'); disc(x, 29, 20, 4, '#86b84f'); disc(x, 7, 19, 2.5, '#a6d46a'); disc(x, 29, 19, 2.5, '#a6d46a');
+      // head, ears, eyes, tusks
+      ell(x, 18, 11, 8, 6, '#86b84f');
+      x.fillStyle = '#86b84f'; x.fillRect(6, 9, 4, 2); x.fillRect(4, 8, 2, 2); x.fillRect(26, 9, 4, 2); x.fillRect(30, 8, 2, 2);
+      x.fillStyle = '#ffe066'; x.fillRect(14, 11, 3, 2); x.fillRect(20, 11, 3, 2); x.fillStyle = '#d9434f'; x.fillRect(15, 11, 1, 2); x.fillRect(21, 11, 1, 2);
+      x.fillStyle = '#17121c'; x.fillRect(15, 15, 7, 1); x.fillStyle = '#f4efe6'; x.fillRect(14, 14, 1, 3); x.fillRect(22, 14, 1, 3);
+      // horned iron helmet
+      ell(x, 18, 6, 8, 4, '#6c7487'); x.fillStyle = '#6c7487'; x.fillRect(10, 6, 17, 2); x.fillStyle = '#b3bccb'; x.fillRect(13, 3, 6, 1); x.fillStyle = '#4b4f63'; x.fillRect(10, 8, 17, 1);
+      x.fillStyle = '#ece4cf'; x.fillRect(8, 3, 2, 4); x.fillRect(7, 1, 2, 3); x.fillRect(26, 3, 2, 4); x.fillRect(27, 1, 2, 3);
+      // war axe
+      x.fillStyle = '#553620'; x.fillRect(31, 7, 2, 21);
+      x.fillStyle = '#8a93a6'; x.fillRect(32, 5, 3, 9); x.fillRect(29, 6, 2, 7); x.fillStyle = '#e9eef5'; x.fillRect(34, 6, 1, 7);
+      return outline(c);
+    },
+    wraithQueen() {
+      const [c, x] = mk(34, 38);
+      // ragged ghostly robe that thins out at the bottom
+      for (let y = 15; y < 37; y++) {
+        const w = Math.max(2, 11 - Math.floor((y - 15) * 0.42)), o = Math.round(Math.sin(y * 0.55) * 1.5);
+        x.fillStyle = y % 4 === 0 ? '#3b2373' : '#4e2f96'; x.fillRect(17 - w + o, y, w * 2, 1);
+      }
+      x.fillStyle = '#7d4fd6'; for (let i = 0; i < 5; i++) x.fillRect(9 + i * 4, 26 + (i % 2) * 3, 1, 6);
+      // shoulders and outstretched arms
+      ell(x, 17, 17, 9, 6, '#7d4fd6'); ell(x, 17, 16, 7, 4, '#9a72e6');
+      x.fillStyle = '#7d4fd6'; x.fillRect(3, 15, 7, 3); x.fillRect(24, 15, 7, 3);
+      x.fillStyle = '#e2b6ff'; x.fillRect(2, 16, 2, 3); x.fillRect(30, 16, 2, 3); x.fillRect(1, 18, 1, 2); x.fillRect(32, 18, 1, 2);
+      // hood with a dark face and cold eyes
+      ell(x, 17, 9, 7, 7, '#3b2373'); ell(x, 17, 10, 5, 5, '#120b1e');
+      x.fillStyle = '#9be7ff'; x.fillRect(14, 9, 2, 2); x.fillRect(19, 9, 2, 2); x.fillStyle = '#ffffff'; x.fillRect(14, 9, 1, 1); x.fillRect(19, 9, 1, 1);
+      x.fillStyle = '#9be7ff'; x.fillRect(16, 13, 3, 1);
+      // spiked crown of pale bone
+      x.fillStyle = '#e2b6ff'; for (let i = 0; i < 5; i++) x.fillRect(11 + i * 3, i % 2 ? 1 : 0, 2, i % 2 ? 3 : 4);
+      x.fillStyle = '#b9a3ff'; x.fillRect(11, 3, 14, 1);
+      return outline(c, '#120b1e');
+    },
+    emberGolem() {
+      const [c, x] = mk(44, 40);
+      // stumpy legs
+      x.fillStyle = '#2b252a'; x.fillRect(12, 29, 8, 10); x.fillRect(24, 29, 8, 10);
+      x.fillStyle = '#3d353b'; x.fillRect(13, 29, 5, 8); x.fillRect(25, 29, 5, 8);
+      // boulder torso
+      ell(x, 22, 20, 15, 12, '#2b252a'); ell(x, 22, 19, 13, 10, '#4a4148'); ell(x, 18, 15, 6, 4, '#5c535a');
+      // fists
+      disc(x, 6, 23, 6, '#2b252a'); disc(x, 38, 23, 6, '#2b252a'); disc(x, 6, 22, 4.5, '#4a4148'); disc(x, 38, 22, 4.5, '#4a4148');
+      // small head sunk between the shoulders
+      ell(x, 22, 7, 7, 6, '#2b252a'); ell(x, 22, 7, 5, 4, '#4a4148');
+      x.fillStyle = '#ffd36b'; x.fillRect(18, 6, 3, 2); x.fillRect(24, 6, 3, 2); x.fillStyle = '#fff6d0'; x.fillRect(19, 6, 1, 1); x.fillRect(25, 6, 1, 1);
+      // glowing lava cracks
+      x.fillStyle = '#ff7a2f';
+      [[14, 13, 1, 4], [15, 16, 3, 1], [18, 17, 1, 5], [28, 12, 1, 3], [28, 14, 3, 1], [30, 15, 1, 6], [22, 25, 1, 4], [3, 21, 4, 1], [37, 24, 4, 1], [13, 33, 1, 3], [29, 32, 1, 3]].forEach(r => x.fillRect(r[0], r[1], r[2], r[3]));
+      disc(x, 22, 19, 3, '#ff7a2f'); disc(x, 22, 19, 2, '#ffd36b'); x.fillStyle = '#fff6d0'; x.fillRect(22, 18, 1, 1);
+      return outline(c, '#0d070a');
+    },
     torch(o) {
       const [c, x] = mk(7, 12); const f = o.f || 0;
       x.fillStyle = '#553620'; x.fillRect(3, 6, 2, 6); x.fillStyle = '#8a5a34'; x.fillRect(2, 6, 4, 2);
